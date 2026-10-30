@@ -3070,6 +3070,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
                 {
                     if (item.Type == JTokenType.String)
                         ListOfT.Add(Parser(item?.Value<String>() ?? ""));
+                    else
+                    {
+                        ErrorResponse = $"Invalid value '{item?.ToString(Newtonsoft.Json.Formatting.None)}' for '{PropertyDescription ?? PropertyName}'!";
+                        return false;
+                    }
                 }
 
                 EnumerationOfT = ListOfT;
@@ -3142,6 +3147,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
                         }
 
                     }
+                    else
+                    {
+                        ErrorResponse = $"Invalid value '{item?.ToString(Newtonsoft.Json.Formatting.None)}' for '{PropertyDescription ?? PropertyName}'!";
+                        return false;
+                    }
                 }
 
                 EnumerationOfT = ListOfT;
@@ -3203,6 +3213,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
                 {
                     if (item.Type == JTokenType.String)
                         ListOfT.Add(Parser(item?.Value<String>() ?? ""));
+                    else
+                    {
+                        ErrorResponse = $"Invalid value '{item?.ToString(Newtonsoft.Json.Formatting.None)}' for '{PropertyDescription ?? PropertyName}'!";
+                        return false;
+                    }
                 }
 
             }
@@ -3271,6 +3286,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
                         }
 
                     }
+                    else
+                    {
+                        ErrorResponse = $"Invalid value '{item?.ToString(Newtonsoft.Json.Formatting.None)}' for '{PropertyDescription ?? PropertyName}'!";
+                        return false;
+                    }
                 }
 
             }
@@ -3338,6 +3358,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
                             return false;
                         }
 
+                    }
+                    else
+                    {
+                        ErrorResponse = $"Invalid value '{item?.ToString(Newtonsoft.Json.Formatting.None)}' for '{PropertyDescription ?? PropertyName}'!";
+                        return false;
                     }
                 }
 
@@ -3411,6 +3436,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
                         }
 
                     }
+                    else
+                    {
+                        ErrorResponse = $"Invalid value '{item?.ToString(Newtonsoft.Json.Formatting.None)}' for '{PropertyDescription ?? PropertyName}'!";
+                        return false;
+                    }
                 }
 
             }
@@ -3483,6 +3513,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
                         }
 
                     }
+                    else
+                    {
+                        ErrorResponse = $"Invalid value '{item?.ToString(Newtonsoft.Json.Formatting.None)}' for '{PropertyDescription ?? PropertyName}'!";
+                        return false;
+                    }
                 }
 
             }
@@ -3542,6 +3577,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
                 {
                     if (item.Type == JTokenType.String)
                         HashSetOfT.Add(Parser(item?.Value<String>() ?? ""));
+                    else
+                    {
+                        ErrorResponse = $"Invalid value '{item?.ToString(Newtonsoft.Json.Formatting.None)}' for '{PropertyDescription ?? PropertyName}'!";
+                        return false;
+                    }
                 }
 
             }
@@ -3610,6 +3650,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
                         }
 
                     }
+                    else
+                    {
+                        ErrorResponse = $"Invalid value '{item?.ToString(Newtonsoft.Json.Formatting.None)}' for '{PropertyDescription ?? PropertyName}'!";
+                        return false;
+                    }
                 }
 
             }
@@ -3677,6 +3722,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
                             return false;
                         }
 
+                    }
+                    else
+                    {
+                        ErrorResponse = $"Invalid value '{item?.ToString(Newtonsoft.Json.Formatting.None)}' for '{PropertyDescription ?? PropertyName}'!";
+                        return false;
                     }
                 }
 
@@ -3750,6 +3800,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
                         }
 
                     }
+                    else
+                    {
+                        ErrorResponse = $"Invalid value '{item?.ToString(Newtonsoft.Json.Formatting.None)}' for '{PropertyDescription ?? PropertyName}'!";
+                        return false;
+                    }
                 }
 
             }
@@ -3821,6 +3876,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
                             return false;
                         }
 
+                    }
+                    else
+                    {
+                        ErrorResponse = $"Invalid value '{item?.ToString(Newtonsoft.Json.Formatting.None)}' for '{PropertyDescription ?? PropertyName}'!";
+                        return false;
                     }
                 }
 
@@ -4027,6 +4087,12 @@ namespace org.GraphDefined.Vanaheimr.Illias
                 foreach (var item in JArray)
                 {
 
+                    if (item is not JObject)
+                    {
+                        ErrorResponse = $"Invalid value '{item?.ToString(Newtonsoft.Json.Formatting.None)}' for '{PropertyDescription ?? PropertyName}'!";
+                        return false;
+                    }
+
                     if (item is JObject itemJObject &&
                         TryJObjectParser(itemJObject, out var itemT, out errorResponse) &&
                         itemT is not null)
@@ -4099,6 +4165,12 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
                 foreach (var item in JArray)
                 {
+
+                    if (item is not JObject)
+                    {
+                        ErrorResponse = $"Invalid value '{item?.ToString(Newtonsoft.Json.Formatting.None)}' for '{PropertyDescription ?? PropertyName}'!";
+                        return false;
+                    }
 
                     if (item is JObject itemJObject &&
                         TryJObjectParser(itemJObject, out var itemT, out errorResponse, CustomParser) &&
@@ -4175,6 +4247,12 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
                 foreach (var item in JArray)
                 {
+
+                    if (item is not JObject)
+                    {
+                        ErrorResponse = $"Invalid value '{item?.ToString(Newtonsoft.Json.Formatting.None)}' for '{PropertyDescription ?? PropertyName}'!";
+                        return false;
+                    }
 
                     if (item is JObject itemJObject &&
                         TryJObjectParser(itemJObject, out var itemT, out errorResponse, null, CustomParser) &&
@@ -5610,6 +5688,12 @@ namespace org.GraphDefined.Vanaheimr.Illias
                 if (JSONToken.Type == JTokenType.Object && !JSONToken.HasValues)
                     return false;
 
+                if ((JSONToken.Type is JTokenType.Object or JTokenType.Array) && IsTextValue(typeof(TStruct)))
+                {
+                    ErrorResponse = $"The value '{JSONToken.ToString(Newtonsoft.Json.Formatting.None)}' is not valid for JSON property '{PropertyDescription}'!";
+                    return true;
+                }
+
                 if (!Parser(JSONToken.Type == JTokenType.String
                                 ? JSONToken?.Value<String>() ?? ""
                                 : TextOf(JSONToken),
@@ -5660,6 +5744,12 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
                 if (JSONToken.Type == JTokenType.Object && !JSONToken.HasValues)
                     return false;
+
+                if ((JSONToken.Type is JTokenType.Object or JTokenType.Array) && IsTextValue(typeof(TStruct)))
+                {
+                    ErrorResponse = $"The value '{JSONToken.ToString(Newtonsoft.Json.Formatting.None)}' is not valid for JSON property '{PropertyDescription}'!";
+                    return true;
+                }
 
                 if (!Parser(JSONToken.Type == JTokenType.String
                                 ? JSONToken.Value<String>()!
@@ -5714,6 +5804,12 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
                 if (JSONToken.Type == JTokenType.Object && !JSONToken.HasValues)
                     return false;
+
+                if ((JSONToken.Type is JTokenType.Object or JTokenType.Array) && IsTextValue(typeof(TStruct)))
+                {
+                    ErrorResponse = $"The value '{JSONToken.ToString(Newtonsoft.Json.Formatting.None)}' is not valid for JSON property '{PropertyDescription}'!";
+                    return true;
+                }
 
                 if (!Parser(JSONToken.Type == JTokenType.String
                                 ? JSONToken?.Value<String>() ?? ""
@@ -6411,6 +6507,12 @@ namespace org.GraphDefined.Vanaheimr.Illias
                 if (JSONToken is null || JSONToken.Type == JTokenType.Null)
                     return false;
 
+                if ((JSONToken.Type is JTokenType.Object or JTokenType.Array) && IsTextValue(typeof(T)))
+                {
+                    ErrorResponse = $"The value '{JSONToken.ToString(Newtonsoft.Json.Formatting.None)}' is not valid for JSON property '{PropertyDescription}'!";
+                    return true;
+                }
+
                 try
                 {
 
@@ -6527,6 +6629,12 @@ namespace org.GraphDefined.Vanaheimr.Illias
                 if (JSONToken is null || JSONToken.Type == JTokenType.Null)
                     return false;
 
+                if ((JSONToken.Type is JTokenType.Object or JTokenType.Array) && IsTextValue(typeof(T)))
+                {
+                    ErrorResponse = $"The value '{JSONToken.ToString(Newtonsoft.Json.Formatting.None)}' is not valid for JSON property '{PropertyDescription}'!";
+                    return true;
+                }
+
                 if (!Parser(JSONToken.Type == JTokenType.String
                                 ? JSONToken.Value<String>()!
                                 : TextOf(JSONToken),
@@ -6577,6 +6685,12 @@ namespace org.GraphDefined.Vanaheimr.Illias
                 if (JSONToken is null || JSONToken.Type == JTokenType.Null)
                     return false;
 
+                if ((JSONToken.Type is JTokenType.Object or JTokenType.Array) && IsTextValue(typeof(T)))
+                {
+                    ErrorResponse = $"The value '{JSONToken.ToString(Newtonsoft.Json.Formatting.None)}' is not valid for JSON property '{PropertyDescription}'!";
+                    return true;
+                }
+
                 if (!Parser(JSONToken.Type == JTokenType.String
                                 ? JSONToken.Value<String>()!
                                 : TextOf(JSONToken),
@@ -6598,6 +6712,21 @@ namespace org.GraphDefined.Vanaheimr.Illias
         }
 
         #endregion
+
+        #region (private, static) IsTextValue(Type)
+
+        /// <summary>
+        /// Identifiers and predefined strings are text values by definition: A JSON
+        /// object or array is never a valid representation of them, while other
+        /// types (e.g. I18NString) may parse the JSON text of an object or array.
+        /// </summary>
+        /// <param name="Type">The (nullable) type of the value to be parsed.</param>
+        private static Boolean IsTextValue(Type Type)
+
+            => typeof(IId).IsAssignableFrom(Nullable.GetUnderlyingType(Type) ?? Type);
+
+        #endregion
+
 
         #region ParseOptionalJSON   (this JSON, PropertyName, PropertyDescription,             JObjectParser, out Value,                   out HTTPResponse)
 
@@ -8182,20 +8311,15 @@ namespace org.GraphDefined.Vanaheimr.Illias
                     return true;
                 }
 
-                try
+                var invalidItem = JSONArray.FirstOrDefault(jtoken => jtoken.Type != JTokenType.String);
+
+                if (invalidItem is not null)
                 {
-
-                    Values = JSONArray.AsEnumerable().
-                                 Select(jtoken => jtoken?.Value<String>()).
-                                 Where (value  => value is not null).
-                                 Cast<String>().
-                                 ToArray() ?? [];
-
+                    ErrorResponse = $"The value '{invalidItem.ToString(Newtonsoft.Json.Formatting.None)}' within '{PropertyDescription}' is not a string!";
                     return true;
-
                 }
-                catch
-                { }
+
+                Values = JSONArray.Select(jtoken => jtoken.Value<String>()!).ToArray();
 
                 return true;
 
