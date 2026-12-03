@@ -67,8 +67,8 @@ namespace org.GraphDefined.Vanaheimr.Illias
             this.Total           = Total;
             this.Free            = Free;
             this.Used            = Used;
-            this.FreePercentage  = this.Free / this.Total * 100;
-            this.UsedPercentage  = this.Used / this.Total * 100;
+            this.FreePercentage  = this.Total > 0 ? this.Free / this.Total * 100 : 0;
+            this.UsedPercentage  = this.Total > 0 ? this.Used / this.Total * 100 : 0;
 
         }
 
@@ -83,8 +83,8 @@ namespace org.GraphDefined.Vanaheimr.Illias
             this.Total           = Total;
             this.Free            = Free;
             this.Used            = Total - Free;
-            this.FreePercentage  = this.Free / this.Total * 100;
-            this.UsedPercentage  = this.Used / this.Total * 100;
+            this.FreePercentage  = this.Total > 0 ? this.Free / this.Total * 100 : 0;
+            this.UsedPercentage  = this.Total > 0 ? this.Used / this.Total * 100 : 0;
 
         }
 
@@ -94,12 +94,13 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
     }
 
-    public class ResourcesMonitor
+    public class ResourcesMonitor : IDisposable
     {
 
         #region Data
 
-        private Timer? timer;
+        private Timer?  timer;
+        private Int32   checkRunning;
 
         #endregion
 
@@ -231,114 +232,91 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
         private async void CheckResources(Object? State)
         {
-
-            var now = Timestamp.Now;
-
-            #region RAM usage of this process (MBytes)
-
-            Process.Refresh();
-
-            CurrentRAMUsageByOS     = RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ||
-                                      RuntimeInformation.IsOSPlatform(OSPlatform.Linux)
-                                          ? GetRAMUsageOnUnix()
-                                          : GetRAMUsageOnWindows();
-
-            CurrentSharedRAMUsage   = (UInt64) Process.WorkingSet64        / (1024 * 1024);
-            CurrentPrivateRAMUsage  = (UInt64) Process.PrivateMemorySize64 / (1024 * 1024);
-
-            // High RAM usage
-            if (CurrentSharedRAMUsage > HighPrivateRAMUsageThreshold)
+            try
             {
-
-                var onHighRAMUsage = OnHighRAMUsage?.GetInvocationList()?.Cast<RAMUsageMonitorHandler>()
-                                         ?? Array.Empty<RAMUsageMonitorHandler>();
-
-                if (onHighRAMUsage.Any())
-                    await Task.WhenAll(onHighRAMUsage.
-                                       Select(async ramUsageMonitorHandler => {
-                                           try
-                                           {
-                                               await ramUsageMonitorHandler(this,
-                                                                            now,
-                                                                            CurrentRAMUsageByOS,
-                                                                            CurrentSharedRAMUsage,
-                                                                            CurrentPrivateRAMUsage,
-                                                                            HighPrivateRAMUsageThreshold);
-                                           }
-                                           catch
-                                           { }
-                                       })).
-                                       ConfigureAwait(false);
-
+                await CheckResourcesAsync().ConfigureAwait(false);
             }
+            catch
+            {
+                // Never allow an unhandled exception to escape an async void timer callback
+                // and terminate the host process.
+            }
+        }
 
-            // Current RAM usage
-            var onCurrentRAMUsage = OnCurrentRAMUsage?.GetInvocationList()?.Cast<RAMUsageMonitorHandler>()
-                                        ?? Array.Empty<RAMUsageMonitorHandler>();
+        #endregion
 
-            if (onCurrentRAMUsage.Any())
-                await Task.WhenAll(onCurrentRAMUsage.
-                                   Select(async ramUsageMonitorHandler => {
-                                       try
-                                       {
-                                           await ramUsageMonitorHandler(this,
-                                                                        now,
-                                                                        CurrentRAMUsageByOS,
-                                                                        CurrentSharedRAMUsage,
-                                                                        CurrentPrivateRAMUsage,
-                                                                        HighPrivateRAMUsageThreshold);
-                                       }
-                                       catch
-                                       { }
-                                   })).
-                                   ConfigureAwait(false);
+        #region CheckResourcesAsync()
 
-            #endregion
+        /// <summary>
+        /// Execute a single resource check cycle. Concurrent invocations are skipped.
+        /// </summary>
+        public async Task CheckResourcesAsync()
+        {
 
-            #region Free system memory        (%)
+            if (Interlocked.CompareExchange(ref checkRunning, 1, 0) != 0)
+                return;
 
-            FreeSystemMemoryMetrics = RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ||
-                                      RuntimeInformation.IsOSPlatform(OSPlatform.Linux)
-                                          ? GetMemoryMetricsOnUnix()
-                                          : GetMemoryMetricsOnWindows();
-
-            if (FreeSystemMemoryMetrics is not null)
+            try
             {
 
-                var onFreeSystemMemory = OnSystemMemory?.GetInvocationList()?.Cast<FreeSystemMemoryMonitorHandler>()
-                                             ?? Array.Empty<FreeSystemMemoryMonitorHandler>();
+                var now = Timestamp.Now;
 
-                if (onFreeSystemMemory.Any())
-                    await Task.WhenAll(onFreeSystemMemory.
-                                       Select(async freeSystemMemoryMonitorHandler => {
-                                           try
-                                           {
-                                               await freeSystemMemoryMonitorHandler(this,
+                #region RAM usage of this process (MBytes)
+
+                try
+                {
+
+                    Process.Refresh();
+
+                    CurrentRAMUsageByOS     = RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ||
+                                              RuntimeInformation.IsOSPlatform(OSPlatform.Linux)
+                                                  ? GetRAMUsageOnUnix()
+                                                  : GetRAMUsageOnWindows();
+
+                    CurrentSharedRAMUsage   = (UInt64) Process.WorkingSet64        / (1024 * 1024);
+                    CurrentPrivateRAMUsage  = (UInt64) Process.PrivateMemorySize64 / (1024 * 1024);
+
+                    // High RAM usage
+                    if (CurrentPrivateRAMUsage > HighPrivateRAMUsageThreshold)
+                    {
+
+                        var onHighRAMUsage = OnHighRAMUsage?.GetInvocationList()?.Cast<RAMUsageMonitorHandler>()
+                                                 ?? Array.Empty<RAMUsageMonitorHandler>();
+
+                        if (onHighRAMUsage.Any())
+                            await Task.WhenAll(onHighRAMUsage.
+                                               Select(async ramUsageMonitorHandler => {
+                                                   try
+                                                   {
+                                                       await ramUsageMonitorHandler(this,
                                                                                     now,
-                                                                                    FreeSystemMemoryMetrics,
-                                                                                    FreeSystemMemoryThreshold);
-                                           }
-                                           catch
-                                           { }
-                                       })).
-                                       ConfigureAwait(false);
+                                                                                    CurrentRAMUsageByOS,
+                                                                                    CurrentSharedRAMUsage,
+                                                                                    CurrentPrivateRAMUsage,
+                                                                                    HighPrivateRAMUsageThreshold);
+                                                   }
+                                                   catch
+                                                   { }
+                                               })).
+                                               ConfigureAwait(false);
 
+                    }
 
-                if (FreeSystemMemoryMetrics.FreePercentage < FreeSystemMemoryThreshold)
-                {
+                    // Current RAM usage
+                    var onCurrentRAMUsage = OnCurrentRAMUsage?.GetInvocationList()?.Cast<RAMUsageMonitorHandler>()
+                                                ?? Array.Empty<RAMUsageMonitorHandler>();
 
-                    var onLowSystemMemory = OnLowSystemMemory?.GetInvocationList()?.Cast<FreeSystemMemoryMonitorHandler>()
-                                                 ?? Array.Empty<FreeSystemMemoryMonitorHandler>();
-
-                    if (onLowSystemMemory.Any())
-                        await Task.WhenAll(onLowSystemMemory.
-                                           Select(async freeSystemMemoryMonitorHandler => {
+                    if (onCurrentRAMUsage.Any())
+                        await Task.WhenAll(onCurrentRAMUsage.
+                                           Select(async ramUsageMonitorHandler => {
                                                try
                                                {
-                                                   await freeSystemMemoryMonitorHandler(this,
-                                                                                        now,
-                                                                                        FreeSystemMemoryMetrics,
-                                                                                        FreeSystemMemoryThreshold);
+                                                   await ramUsageMonitorHandler(this,
+                                                                                now,
+                                                                                CurrentRAMUsageByOS,
+                                                                                CurrentSharedRAMUsage,
+                                                                                CurrentPrivateRAMUsage,
+                                                                                HighPrivateRAMUsageThreshold);
                                                }
                                                catch
                                                { }
@@ -346,63 +324,139 @@ namespace org.GraphDefined.Vanaheimr.Illias
                                            ConfigureAwait(false);
 
                 }
+                catch
+                { }
+
+                #endregion
+
+                #region Free system memory        (%)
+
+                try
+                {
+
+                    FreeSystemMemoryMetrics = RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ||
+                                              RuntimeInformation.IsOSPlatform(OSPlatform.Linux)
+                                                  ? GetMemoryMetricsOnUnix()
+                                                  : GetMemoryMetricsOnWindows();
+
+                    if (FreeSystemMemoryMetrics is not null)
+                    {
+
+                        var onFreeSystemMemory = OnSystemMemory?.GetInvocationList()?.Cast<FreeSystemMemoryMonitorHandler>()
+                                                     ?? Array.Empty<FreeSystemMemoryMonitorHandler>();
+
+                        if (onFreeSystemMemory.Any())
+                            await Task.WhenAll(onFreeSystemMemory.
+                                               Select(async freeSystemMemoryMonitorHandler => {
+                                                   try
+                                                   {
+                                                       await freeSystemMemoryMonitorHandler(this,
+                                                                                            now,
+                                                                                            FreeSystemMemoryMetrics,
+                                                                                            FreeSystemMemoryThreshold);
+                                                   }
+                                                   catch
+                                                   { }
+                                               })).
+                                               ConfigureAwait(false);
+
+
+                        if (FreeSystemMemoryMetrics.FreePercentage < FreeSystemMemoryThreshold)
+                        {
+
+                            var onLowSystemMemory = OnLowSystemMemory?.GetInvocationList()?.Cast<FreeSystemMemoryMonitorHandler>()
+                                                         ?? Array.Empty<FreeSystemMemoryMonitorHandler>();
+
+                            if (onLowSystemMemory.Any())
+                                await Task.WhenAll(onLowSystemMemory.
+                                                   Select(async freeSystemMemoryMonitorHandler => {
+                                                       try
+                                                       {
+                                                           await freeSystemMemoryMonitorHandler(this,
+                                                                                                now,
+                                                                                                FreeSystemMemoryMetrics,
+                                                                                                FreeSystemMemoryThreshold);
+                                                       }
+                                                       catch
+                                                       { }
+                                                   })).
+                                                   ConfigureAwait(false);
+
+                        }
+
+                    }
+
+                }
+                catch
+                { }
+
+                #endregion
+
+                #region Free disk space           (%)
+
+                foreach (var pathAndFreeDiscSpaceThreshold in PathAndFreeDiscSpaceThresholds)
+                {
+                    try
+                    {
+
+                        var driveInfo            = new DriveInfo(pathAndFreeDiscSpaceThreshold.Item1);
+                        FreeDiscSpacePercentage  = driveInfo.TotalSize > 0
+                                                       ? (Double) driveInfo.AvailableFreeSpace / driveInfo.TotalSize * 100
+                                                       : 0;
+
+
+                        var onDiskSpace = OnDiskSpace?.GetInvocationList()?.Cast<DiskSpaceMonitorHandler>()
+                                              ?? Array.Empty<DiskSpaceMonitorHandler>();
+
+                        if (onDiskSpace.Any())
+                            await Task.WhenAll(onDiskSpace.
+                                               Select(async diskSpaceMonitorHandler => {
+                                                   try
+                                                   {
+                                                       await diskSpaceMonitorHandler(this,
+                                                                                     now,
+                                                                                     FreeDiscSpacePercentage);
+                                                   }
+                                                   catch
+                                                   { }
+                                               })).
+                                               ConfigureAwait(false);
+
+
+                        if (FreeDiscSpacePercentage < pathAndFreeDiscSpaceThreshold.Item2)
+                        {
+
+                            var onLowDiskSpace = OnLowDiskSpace?.GetInvocationList()?.Cast<DiskSpaceMonitorHandler>()
+                                                     ?? Array.Empty<DiskSpaceMonitorHandler>();
+
+                            if (onLowDiskSpace.Any())
+                                await Task.WhenAll(onLowDiskSpace.
+                                                   Select(async diskSpaceMonitorHandler => {
+                                                       try
+                                                       {
+                                                           await diskSpaceMonitorHandler(this,
+                                                                                         now,
+                                                                                         FreeDiscSpacePercentage);
+                                                       }
+                                                       catch
+                                                       { }
+                                                   })).
+                                                   ConfigureAwait(false);
+
+                        }
+
+                    }
+                    catch
+                    { }
+                }
+
+                #endregion
 
             }
-
-            #endregion
-
-            #region Free disk space           (%)
-
-            foreach (var pathAndFreeDiscSpaceThreshold in PathAndFreeDiscSpaceThresholds)
+            finally
             {
-
-                var driveInfo            = new DriveInfo(pathAndFreeDiscSpaceThreshold.Item1);
-                FreeDiscSpacePercentage  = (Double) driveInfo.AvailableFreeSpace / driveInfo.TotalSize * 100;
-
-
-                var onDiskSpace = OnDiskSpace?.GetInvocationList()?.Cast<DiskSpaceMonitorHandler>()
-                                      ?? Array.Empty<DiskSpaceMonitorHandler>();
-
-                if (onDiskSpace.Any())
-                    await Task.WhenAll(onDiskSpace.
-                                       Select(async diskSpaceMonitorHandler => {
-                                           try
-                                           {
-                                               await diskSpaceMonitorHandler(this,
-                                                                             now,
-                                                                             FreeDiscSpacePercentage);
-                                           }
-                                           catch
-                                           { }
-                                       })).
-                                       ConfigureAwait(false);
-
-
-                if (FreeDiscSpacePercentage < pathAndFreeDiscSpaceThreshold.Item2)
-                {
-
-                    var onLowDiskSpace = OnLowDiskSpace?.GetInvocationList()?.Cast<DiskSpaceMonitorHandler>()
-                                             ?? Array.Empty<DiskSpaceMonitorHandler>();
-
-                    if (onLowDiskSpace.Any())
-                        await Task.WhenAll(onLowDiskSpace.
-                                           Select(async diskSpaceMonitorHandler => {
-                                               try
-                                               {
-                                                   await diskSpaceMonitorHandler(this,
-                                                                                 now,
-                                                                                 FreeDiscSpacePercentage);
-                                               }
-                                               catch
-                                               { }
-                                           })).
-                                           ConfigureAwait(false);
-
-                }
-
+                Volatile.Write(ref checkRunning, 0);
             }
-
-            #endregion
 
         }
 
@@ -460,7 +514,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
                 var output = process?.StandardOutput.ReadToEnd()?.Trim()?.Split("\n") ?? [];
 
-                if (output.Length >= 1 && Double.TryParse(output[0], out var ramUsage))
+                if (output.Length >= 1 && Double.TryParse(output[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var ramUsage))
                     return (UInt64) ramUsage;
 
             }
@@ -497,10 +551,16 @@ namespace org.GraphDefined.Vanaheimr.Illias
                     var freeMemoryParts   = output[0].Split("=", StringSplitOptions.RemoveEmptyEntries);
                     var totalMemoryParts  = output[1].Split("=", StringSplitOptions.RemoveEmptyEntries);
 
-                    return new MemoryMetrics(
-                               Total:  Math.Round(Double.Parse(totalMemoryParts[1]) / 1024, 0),
-                               Free:   Math.Round(Double.Parse(freeMemoryParts[1])  / 1024, 0)
-                           );
+                    if (freeMemoryParts.Length >= 2 &&
+                        totalMemoryParts.Length >= 2 &&
+                        Double.TryParse(totalMemoryParts[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var totalKB) &&
+                        Double.TryParse(freeMemoryParts[1].Trim(),  NumberStyles.Float, CultureInfo.InvariantCulture, out var freeKB))
+                    {
+                        return new MemoryMetrics(
+                                   Total:  Math.Round(totalKB / 1024, 0),
+                                   Free:   Math.Round(freeKB  / 1024, 0)
+                               );
+                    }
 
                 }
 
@@ -593,6 +653,16 @@ namespace org.GraphDefined.Vanaheimr.Illias
                 timer?.Dispose();
                 timer = null;
             }
+        }
+
+        #endregion
+
+        #region Dispose()
+
+        public void Dispose()
+        {
+            StopMonitoring();
+            Process.Dispose();
         }
 
         #endregion

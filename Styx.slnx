@@ -1,4 +1,5 @@
 <Solution>
   <Project Path="Styx/Styx.csproj" />
   <Project Path="StyxTests/StyxTests.csproj" />
+  <Project Path="StyxBenchmarks/StyxBenchmarks.csproj" />
 </Solution>

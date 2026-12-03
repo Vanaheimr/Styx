@@ -4,6 +4,7 @@
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors Condition="'$(Configuration)' == 'Release'">true</TreatWarningsAsErrors>
 
     <!-- For CBORJSONTextEncoder alone: the two members a JavaScriptEncoder
          has to override are abstract AND unsafe, so a subclass cannot be

@@ -552,14 +552,30 @@ namespace org.GraphDefined.Vanaheimr.Illias.Geometry
 
         #region IComparable Members
 
-        public int CompareTo(IVector2D<T>? other)
+        public Int32 CompareTo(IVector2D<T>? other)
         {
-            throw new NotImplementedException();
+
+            if (other is null)
+                throw new ArgumentNullException(nameof(other), "The given vector must not be null!");
+
+            var c = Comparer<T>.Default.Compare(X, other.X);
+            return c != 0
+                       ? c
+                       : Comparer<T>.Default.Compare(Y, other.Y);
+
         }
 
-        public int CompareTo(object? obj)
+        public Int32 CompareTo(Object? obj)
         {
-            throw new NotImplementedException();
+
+            if (obj is null)
+                throw new ArgumentNullException(nameof(obj), "The given object must not be null!");
+
+            if (obj is IVector2D<T> vector)
+                return CompareTo(vector);
+
+            throw new ArgumentException("The given object is not an IVector2D<T>!", nameof(obj));
+
         }
 
         #endregion

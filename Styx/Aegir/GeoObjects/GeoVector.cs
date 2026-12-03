@@ -628,14 +628,25 @@ namespace org.GraphDefined.Vanaheimr.Aegir
 
         #region IComparable Members
 
-        public int CompareTo(GeoVector other)
+        public Int32 CompareTo(GeoVector other)
         {
-            throw new NotImplementedException();
+            var c = P.Latitude.CompareTo(other.P.Latitude);
+            return c != 0
+                       ? c
+                       : P.Longitude.CompareTo(other.P.Longitude);
         }
 
-        public int CompareTo(object? obj)
+        public Int32 CompareTo(Object? obj)
         {
-            throw new NotImplementedException();
+
+            if (obj is null)
+                throw new ArgumentNullException(nameof(obj), "The given object must not be null!");
+
+            if (obj is GeoVector geoVector)
+                return CompareTo(geoVector);
+
+            throw new ArgumentException("The given object is not a GeoVector!", nameof(obj));
+
         }
 
         #endregion

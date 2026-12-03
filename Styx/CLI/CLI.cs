@@ -56,61 +56,70 @@ namespace org.GraphDefined.Vanaheimr.CLI
             if (String.IsNullOrWhiteSpace(partialPath))
                 return result;
 
-            if (partialPath == "~")
-                partialPath = Directory.GetCurrentDirectory();
+            var sep    = Path.DirectorySeparatorChar;
+            var altSep = Path.AltDirectorySeparatorChar;
 
-            // Normalize directory separators to backslashes for internal handling
-            // (You could use Path.DirectorySeparatorChar, but let's be explicit).
-            partialPath = partialPath.Replace('/', '\\');
-
-            // If partialPath points to a directory (e.g., ends with slash), 
-            // let's remove it so we can split out the "parent directory" vs. "prefix" in a uniform way.
-            var endedWithSeparator = partialPath.EndsWith("\\", StringComparison.Ordinal);
-            if (endedWithSeparator && partialPath.Length > 1)
+            // Expand leading '~' or '~/...' to the user's home directory.
+            if (partialPath == "~" ||
+                (partialPath.Length >= 2 && partialPath[0] == '~' && (partialPath[1] == sep || partialPath[1] == altSep)))
             {
-                partialPath = partialPath.TrimEnd('\\');
+                var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                if (!String.IsNullOrEmpty(home))
+                    partialPath = partialPath.Length == 1
+                                      ? home
+                                      : home + partialPath[1..];
             }
 
-            // Extract the directory portion that definitely exists and the partial name
-            var directoryPart = Path.GetDirectoryName(partialPath);
-            if (String.IsNullOrEmpty(directoryPart))
+            // Normalize directory separators to the platform's directory separator.
+            if (altSep != sep)
+                partialPath = partialPath.Replace(altSep, sep);
+
+            var endedWithSeparator = partialPath.EndsWith(sep);
+
+            String directoryPart;
+            String partialName;
+
+            if (endedWithSeparator)
             {
-                // If there's no directory part, assume the current directory
-                directoryPart = Directory.GetCurrentDirectory();
+                directoryPart = partialPath;
+                partialName   = String.Empty;
             }
-            else if (!Directory.Exists(directoryPart))
+            else if (Directory.Exists(partialPath))
             {
-                // Try walking up the partial directory string until we get a valid directory
-                directoryPart = FindLongestExistingDirectory(directoryPart);
+                directoryPart = partialPath;
+                partialName   = String.Empty;
+            }
+            else
+            {
+                directoryPart = Path.GetDirectoryName(partialPath) ?? String.Empty;
+                partialName   = Path.GetFileName(partialPath);
+
+                if (String.IsNullOrEmpty(directoryPart))
+                    directoryPart = Directory.GetCurrentDirectory();
+                else if (!Directory.Exists(directoryPart))
+                    directoryPart = FindLongestExistingDirectory(directoryPart);
             }
 
-            // The last part in partialPath, which we will try to match to files/dirs
-            var partialName = Path.GetFileName(partialPath);
-            if (String.IsNullOrEmpty(partialName) && endedWithSeparator)
-            {
-                // If partialPath ended with a slash, partialName is empty, so just treat it as
-                // "list everything inside directoryPart".
-                partialName = String.Empty;
-            }
-
+            if (!Directory.Exists(directoryPart))
+                return result;
 
             var candidates = new List<String>();
 
             try
             {
 
+                var dirInfo = new DirectoryInfo(directoryPart);
+
                 candidates.AddRange(
-                    new DirectoryInfo(directoryPart).
-                        GetFiles("*.*", SearchOption.TopDirectoryOnly).
-                        Where   (name     => name.FullName.StartsWith(partialPath, StringComparison.OrdinalIgnoreCase)).
-                        Select  (filepath => filepath.FullName)
+                    dirInfo.GetFiles("*", SearchOption.TopDirectoryOnly).
+                            Where   (file => file.Name.StartsWith(partialName, StringComparison.OrdinalIgnoreCase)).
+                            Select  (file => file.FullName)
                 );
 
                 candidates.AddRange(
-                    new DirectoryInfo(directoryPart).
-                        GetDirectories("*.*", SearchOption.TopDirectoryOnly).
-                        Where(name => name.FullName.StartsWith(partialPath, StringComparison.OrdinalIgnoreCase)).
-                        Select(filepath => filepath.FullName)
+                    dirInfo.GetDirectories("*", SearchOption.TopDirectoryOnly).
+                            Where   (dir => dir.Name.StartsWith(partialName, StringComparison.OrdinalIgnoreCase)).
+                            Select  (dir => dir.FullName)
                 );
 
             }
@@ -119,29 +128,6 @@ namespace org.GraphDefined.Vanaheimr.CLI
                 DebugX.Log(e.Message);
                 return result;
             }
-
-            if (candidates.Count == 1)
-            {
-
-                var candidate = candidates.First();
-                candidates.Clear();
-
-                candidates.AddRange(
-                    new DirectoryInfo(candidate).
-                        GetFiles("*.*", SearchOption.TopDirectoryOnly).
-                        Where   (name     => name.FullName.StartsWith(partialPath, StringComparison.OrdinalIgnoreCase)).
-                        Select  (filepath => filepath.FullName)
-                );
-
-                candidates.AddRange(
-                    new DirectoryInfo(candidate).
-                        GetDirectories("*.*", SearchOption.TopDirectoryOnly).
-                        Where(name => name.FullName.StartsWith(partialPath, StringComparison.OrdinalIgnoreCase)).
-                        Select(filepath => filepath.FullName)
-                );
-
-            }
-
 
             #region No match
 
@@ -155,12 +141,11 @@ namespace org.GraphDefined.Vanaheimr.CLI
             if (candidates.Count == 1)
             {
 
-                var singleMatch = candidates[0];
-                var expanded    = Path.Combine(directoryPart, singleMatch);
+                var expanded = candidates[0];
 
-                // If it's a directory, append a slash to make it obvious
-                if (Directory.Exists(expanded))
-                    expanded += "\\";
+                // If it's a directory, append a separator to make it obvious.
+                if (Directory.Exists(expanded) && !expanded.EndsWith(sep))
+                    expanded += sep;
 
                 result.ExpandedPath = expanded;
                 result.Candidates.Add(expanded);
@@ -173,28 +158,28 @@ namespace org.GraphDefined.Vanaheimr.CLI
 
             #region ...or multiple matches
 
-            var commonPrefix = FindLongestCommonPrefix(candidates, partialPath);
+            var candidateNames = candidates.Select(c => Path.GetFileName(c)).ToList();
+            var commonPrefix   = FindLongestCommonPrefix(candidateNames, partialName);
 
-            // Expand partialPath with the found common prefix
-            if (commonPrefix.Length > 0 && commonPrefix.Length > partialName.Length)
+            // Expand with the found common prefix when it extends beyond what was typed.
+            if (commonPrefix.Length > partialName.Length)
             {
 
                 var prefixPath = Path.Combine(directoryPart, commonPrefix);
 
-                if (Directory.Exists(prefixPath))
-                    prefixPath += "\\";
+                if (Directory.Exists(prefixPath) && !prefixPath.EndsWith(sep))
+                    prefixPath += sep;
 
                 result.ExpandedPath = prefixPath;
 
             }
 
-            // Provide full paths as well, so the consumer can show them or let the user pick
+            // Provide full paths as well, so the consumer can show them or let the user pick.
             result.Candidates = candidates.Select(c => {
-                var fullPath = Path.Combine(directoryPart, c);
-                if (Directory.Exists(fullPath)) fullPath += "\\";
-                return fullPath;
-            }).
-                                           ToList();
+                if (Directory.Exists(c) && !c.EndsWith(sep))
+                    return c + sep;
+                return c;
+            }).ToList();
 
             return result;
 
@@ -232,33 +217,23 @@ namespace org.GraphDefined.Vanaheimr.CLI
             if (values is null || values.Count == 0)
                 return partialName;
 
-            // Convert everything to the same case for prefix-finding
-            var lowered       = values.Select(v => v.ToLowerInvariant()).ToList();
-            var basePartial   = partialName.ToLowerInvariant();
+            var first     = values[0];
+            var minLength = values.Min(s => s.Length);
+            var prefixLen = Math.Min(partialName.Length, minLength);
 
-            // We'll accumulate the prefix in commonPrefix
-            var commonPrefix  = basePartial;
-
-            // The maximum possible length of the common prefix can't exceed 
-            // the length of the shortest candidate.
-            var minLength     = lowered.Min(s => s.Length);
-
-            for (var i = commonPrefix.Length; i < minLength; i++)
+            for (var i = prefixLen; i < minLength; i++)
             {
 
-                // The character to compare for all candidates
-                var c = lowered[0][i];
+                var c = Char.ToLowerInvariant(first[i]);
 
-                // Check if all match this character
-                if (lowered.Any(s => s[i] != c))
+                if (values.Any(s => Char.ToLowerInvariant(s[i]) != c))
                     break;
 
-                // Append the character
-                commonPrefix += c;
+                prefixLen = i + 1;
 
             }
 
-            return commonPrefix;
+            return first[..prefixLen];
 
         }
 

@@ -62,74 +62,68 @@ namespace org.GraphDefined.Vanaheimr.Illias
         }
 
         public static Languages3 ToLanguages3(this Languages Language)
-        {
-            switch (Language)
-            {
 
-                case Languages.de:
-                    return Languages3.deu;
-
-                default:
-                    throw new ArgumentException("Unknow language!", nameof(Language));
-
-            }
-        }
+            => Language switch {
+                   Languages.ar  => Languages3.ara,
+                   Languages.bg  => Languages3.bul,
+                   Languages.cs  => Languages3.ces,
+                   Languages.da  => Languages3.dan,
+                   Languages.de  => Languages3.deu,
+                   Languages.el  => Languages3.ell,
+                   Languages.en  => Languages3.eng,
+                   Languages.es  => Languages3.spa,
+                   Languages.et  => Languages3.est,
+                   Languages.fi  => Languages3.fin,
+                   Languages.fr  => Languages3.fra,
+                   Languages.he  => Languages3.heb,
+                   Languages.hr  => Languages3.hrv,
+                   Languages.hu  => Languages3.hun,
+                   Languages.@is => Languages3.isl,
+                   Languages.it  => Languages3.ita,
+                   Languages.ja  => Languages3.jpn,
+                   Languages.ko  => Languages3.kor,
+                   Languages.lt  => Languages3.lit,
+                   Languages.lv  => Languages3.lav,
+                   Languages.nb  => Languages3.nob,
+                   Languages.nl  => Languages3.nld,
+                   Languages.nn  => Languages3.nno,
+                   Languages.no  => Languages3.nor,
+                   Languages.pl  => Languages3.pol,
+                   Languages.pt  => Languages3.por,
+                   Languages.ro  => Languages3.ron,
+                   Languages.ru  => Languages3.rus,
+                   Languages.sk  => Languages3.slk,
+                   Languages.sl  => Languages3.slv,
+                   Languages.sv  => Languages3.swe,
+                   Languages.tr  => Languages3.tur,
+                   Languages.uk  => Languages3.ukr,
+                   Languages.zh  => Languages3.zho,
+                   _             => throw new ArgumentException($"Unknown language '{Language}'!", nameof(Language))
+               };
 
         public static Languages ToLanguages(this Country Country)
-        {
-            switch (Country.Alpha2Code.ToLower())
-            {
 
-                case "au":
-                case "de":
-                    return Languages.de;
-                //case "dk":
-                //    return Languages.dk;
-                case "fr":
-                    return Languages.fr;
-                case "no":
-                    return Languages.no;
-                case "fi":
-                    return Languages.fi;
-                case "se":
-                    return Languages.se;
-                case "it":
-                    return Languages.it;
-                case "us":
-                    return Languages.en;
-
-                default:
-                    throw new ArgumentException("Unknow language for country '" + Country.ToString() + "'!", nameof(Country));
-
-            }
-        }
+            => Country.Alpha2Code.ToLowerInvariant() switch {
+                   "at" or "de" or "li"                    => Languages.de,
+                   "au" or "gb" or "ie" or "nz" or "us"    => Languages.en,
+                   "cz"                                    => Languages.cs,
+                   "dk"                                    => Languages.da,
+                   "es"                                    => Languages.es,
+                   "fi"                                    => Languages.fi,
+                   "fr"                                    => Languages.fr,
+                   "it"                                    => Languages.it,
+                   "nl"                                    => Languages.nl,
+                   "no"                                    => Languages.no,
+                   "pl"                                    => Languages.pl,
+                   "pt"                                    => Languages.pt,
+                   "se"                                    => Languages.sv,
+                   "sk"                                    => Languages.sk,
+                   _                                       => throw new ArgumentException($"Unknown language for country '{Country}'!", nameof(Country))
+               };
 
         public static Languages3 ToLanguages3(this Country Country)
-        {
-            switch (Country.Alpha2Code.ToLower())
-            {
 
-                case "au":
-                case "de":
-                    return Languages3.deu;
-                case "fr":
-                    return Languages3.fra;
-                //case "no":
-                //    return Languages3.no;
-                case "fi":
-                    return Languages3.fin;
-                case "se":
-                    return Languages3.swe;
-                case "it":
-                    return Languages3.ita;
-                //case "us":
-                //    return Languages3.eng;
-
-                default:
-                    throw new ArgumentException("Unknow language for country '" + Country.ToString() + "'!", nameof(Country));
-
-            }
-        }
+            => Country.ToLanguages().ToLanguages3();
 
         //    //case "dk": LocationLanguage = Languages.dk; break;
         //    case "no": LocationLanguage = Languages.no; break;
@@ -2220,7 +2214,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
         enc,
         end,
         enf,
-      //  eng, //ToDo: Readd this!
+        eng,
         enh,
         enl,
         enm,

@@ -256,7 +256,7 @@ namespace org.GraphDefined.Vanaheimr.Styx
 
         public void Dispose()
         {
-            throw new NotImplementedException();
+            _InternalEnumerator?.Dispose();
         }
 
     }
