@@ -80,7 +80,7 @@ namespace org.GraphDefined.Vanaheimr.Styx.Arrows
     /// via an IEnumerator and sends them to the recipients.
     /// </summary>
     /// <typeparam name="TOut">The type of the emitted messages/objects.</typeparam>
-    public class Sniper<TOut> : ISniper<TOut>
+    public class Sniper<TOut> : ISniper<TOut>, IDisposable
     {
 
         #region Data
@@ -91,6 +91,8 @@ namespace org.GraphDefined.Vanaheimr.Styx.Arrows
         private readonly IEnumerator<TOut>?  IEnumerator;
 
         private readonly Func<TOut>?         Func;
+
+        private          Int32               isRunning;
 
         #endregion
 
@@ -245,7 +247,7 @@ namespace org.GraphDefined.Vanaheimr.Styx.Arrows
         #region AsTask(TaskCreationOption = TaskCreationOptions.AttachedToParent)
 
         /// <summary>
-        /// Create as task for the message/object fireing.
+        /// Create a task for the message/object firing.
         /// </summary>
         /// <param name="TaskCreationOption">Specifies flags that control optional behavior for the creation and execution of tasks.</param>
         /// <returns>The created task.</returns>
@@ -256,7 +258,9 @@ namespace org.GraphDefined.Vanaheimr.Styx.Arrows
             {
                 FireCancellationTokenSource  = new CancellationTokenSource();
                 FireCancellationToken        = FireCancellationTokenSource.Token;
-                FireTask                     = new Task(StartFireing, FireCancellationToken, TaskCreationOption);
+                FireTask                     = new Task(() => StartToFireAsync(FireCancellationToken).GetAwaiter().GetResult(),
+                                                        FireCancellationToken,
+                                                        TaskCreationOption);
             }
 
             return FireTask;
@@ -265,65 +269,90 @@ namespace org.GraphDefined.Vanaheimr.Styx.Arrows
 
         #endregion
 
-        #region (private) StartFireing()
+        #region StartToFireAsync(CancellationToken = default)
 
         /// <summary>
-        /// Starts the fireing.
+        /// Asynchronously fires messages/objects using a <see cref="PeriodicTimer"/>
+        /// when <see cref="Interval"/> is positive, without blocking thread-pool threads.
         /// </summary>
-        private void StartFireing()
+        /// <param name="CancellationToken">An optional cancellation token to stop firing.</param>
+        public async Task StartToFireAsync(CancellationToken CancellationToken = default)
         {
 
-            // if already runnning => return
+            if (Interlocked.CompareExchange(ref isRunning, 1, 0) != 0)
+                return;
+
+            using var linkedCts = FireCancellationTokenSource is not null
+                                      ? CancellationTokenSource.CreateLinkedTokenSource(FireCancellationTokenSource.Token, CancellationToken)
+                                      : CancellationTokenSource.CreateLinkedTokenSource(CancellationToken);
+            var token = linkedCts.Token;
 
             OnStarted?.Invoke(this, Timestamp.Now, EventTracking_Id.New);
 
             try
             {
 
-                if (IsTask && InitialDelay is not null && InitialDelay.HasValue)
-                    Thread.Sleep(InitialDelay.Value);
+                if (InitialDelay is { } delay && delay > TimeSpan.Zero)
+                    await Task.Delay(delay, token).ConfigureAwait(false);
+
+                using var timer = Interval > TimeSpan.Zero
+                                      ? new PeriodicTimer(Interval)
+                                      : null;
 
                 if (IEnumerator is not null)
                 {
-                    while (IEnumerator.MoveNext())
+                    var first = true;
+                    while (!token.IsCancellationRequested && IEnumerator.MoveNext())
                     {
 
-                        OnNotification?.Invoke(EventTracking_Id.New, IEnumerator.Current);
+                        if (!first && timer is not null)
+                        {
+                            if (!await timer.WaitForNextTickAsync(token).ConfigureAwait(false))
+                                break;
+                        }
 
-                        // Sleep if we are in throttling mode
-                        while (LastFireTime + Interval > Timestamp.Now)
-                            Thread.Sleep(ThrottlingSleepDuration);
-
+                        first        = false;
                         LastFireTime = Timestamp.Now;
+                        OnNotification?.Invoke(EventTracking_Id.New, IEnumerator.Current);
 
                     }
                 }
 
                 else if (Func is not null)
                 {
-
-                    while (true)
+                    var first = true;
+                    while (!token.IsCancellationRequested)
                     {
 
-                        OnNotification?.Invoke(EventTracking_Id.New, Func());
+                        if (!first && timer is not null)
+                        {
+                            if (!await timer.WaitForNextTickAsync(token).ConfigureAwait(false))
+                                break;
+                        }
 
-                        // Sleep if we are in throttling mode
-                        while (LastFireTime + Interval > Timestamp.Now)
-                            Thread.Sleep(ThrottlingSleepDuration);
-
+                        first        = false;
                         LastFireTime = Timestamp.Now;
+                        var next     = Func();
+                        OnNotification?.Invoke(EventTracking_Id.New, next);
 
                     }
-
                 }
 
-                OnCompleted?.Invoke(this, Timestamp.Now, EventTracking_Id.New);
+                if (!token.IsCancellationRequested)
+                    OnCompleted?.Invoke(this, Timestamp.Now, EventTracking_Id.New);
 
             }
-
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                // Clean cancellation.
+            }
             catch (Exception e)
             {
                 OnExceptionOccurred?.Invoke(this, Timestamp.Now, EventTracking_Id.New, e);
+            }
+            finally
+            {
+                Volatile.Write(ref isRunning, 0);
             }
 
         }
@@ -335,27 +364,41 @@ namespace org.GraphDefined.Vanaheimr.Styx.Arrows
         /// <summary>
         /// Starts the sniper fire!
         /// </summary>
-        /// <param name="StartAsTask">Whether to run within a seperate task or not.</param>
+        /// <param name="StartAsTask">Whether to run within a separate task or not.</param>
         public void StartToFire(Boolean StartAsTask = false)
         {
 
             if (StartAsTask)
             {
-
-                if (FireTask is not null)
-                    FireTask.Start();
-
-                else
-                {
-                    FireTask = AsTask();
-                    FireTask.Start();
-                }
-
+                FireCancellationTokenSource ??= new CancellationTokenSource();
+                FireCancellationToken         = FireCancellationTokenSource.Token;
+                FireTask                      = Task.Run(() => StartToFireAsync(FireCancellationToken), FireCancellationToken);
             }
 
             else
-                StartFireing();
+                StartToFireAsync().GetAwaiter().GetResult();
 
+        }
+
+        #endregion
+
+        #region Stop() / Dispose()
+
+        /// <summary>
+        /// Requests cancellation of an active sniper run.
+        /// </summary>
+        public void Stop()
+            => FireCancellationTokenSource?.Cancel();
+
+        /// <summary>
+        /// Stops the sniper and releases its resources.
+        /// </summary>
+        public void Dispose()
+        {
+            FireCancellationTokenSource?.Cancel();
+            FireCancellationTokenSource?.Dispose();
+            FireCancellationTokenSource = null;
+            IEnumerator?.Dispose();
         }
 
         #endregion

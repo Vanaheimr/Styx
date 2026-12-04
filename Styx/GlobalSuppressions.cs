@@ -5,5 +5,5 @@
 
 using System.Diagnostics.CodeAnalysis;
 
-[assembly: SuppressMessage("Style", "IDE0130:Namespace does not match folder structure", Justification = "<Pending>", Scope = "namespace", Target = "~N:org.GraphDefined.Vanaheimr.Aegir")]
-[assembly: SuppressMessage("Style", "IDE0130:Namespace does not match folder structure", Justification = "<Pending>", Scope = "namespace", Target = "~N:org.GraphDefined.Vanaheimr.Illias")]
+[assembly: SuppressMessage("Style", "IDE0130:Namespace does not match folder structure", Justification = "Aegir is co-hosted in the Styx assembly under Styx/Aegir while preserving its root namespace org.GraphDefined.Vanaheimr.Aegir.", Scope = "namespace", Target = "~N:org.GraphDefined.Vanaheimr.Aegir")]
+[assembly: SuppressMessage("Style", "IDE0130:Namespace does not match folder structure", Justification = "Illias is co-hosted in the Styx assembly under Styx/Illias while preserving its root namespace org.GraphDefined.Vanaheimr.Illias.", Scope = "namespace", Target = "~N:org.GraphDefined.Vanaheimr.Illias")]

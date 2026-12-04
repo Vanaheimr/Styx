@@ -82,7 +82,7 @@ jobs:
         run: dotnet build StyxTests/StyxTests.csproj --configuration Release
 
       - name: Test
-        run: dotnet test StyxTests/StyxTests.csproj --configuration Release --no-build --logger "console;verbosity=normal" --logger "trx;LogFileName=${{ matrix.leg }}.trx" --results-directory artifacts
+        run: dotnet test StyxTests/StyxTests.csproj --configuration Release --no-build --collect:"XPlat Code Coverage" --logger "console;verbosity=normal" --logger "trx;LogFileName=${{ matrix.leg }}.trx" --results-directory artifacts
 
       # The console log says whether the suite passed and very little else: which
       # test failed takes grepping the step log, a skip reason never reaches the
@@ -104,4 +104,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: test-results-${{ matrix.leg }}
-          path: artifacts/*.trx
+          path: |
+            artifacts/*.trx
+            artifacts/**/coverage.cobertura.xml

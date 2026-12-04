@@ -15,7 +15,10 @@
  * limitations under the License.
  */
 
+using BenchmarkDotNet.Configs;
+using BenchmarkDotNet.Jobs;
 using BenchmarkDotNet.Running;
+using BenchmarkDotNet.Toolchains.InProcess.Emit;
 
 namespace org.GraphDefined.Vanaheimr.Styx.Benchmarks
 {
@@ -24,7 +27,17 @@ namespace org.GraphDefined.Vanaheimr.Styx.Benchmarks
     {
 
         public static void Main(String[] args)
-            => BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
+        {
+
+            // BenchmarkDotNet 0.15.x does not yet recognize net11.0 in its out-of-process
+            // CsProjCoreToolchain (RuntimeMoniker.NotRecognized). InProcessEmitToolchain runs
+            // directly on the active .NET 11 runtime with full MemoryDiagnoser support.
+            var config = DefaultConfig.Instance
+                .AddJob(Job.ShortRun.WithToolchain(InProcessEmitToolchain.Instance));
+
+            BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args, config);
+
+        }
 
     }
 
