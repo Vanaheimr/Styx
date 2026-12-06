@@ -72,6 +72,11 @@ namespace org.GraphDefined.Vanaheimr.Illias.Tests
                                (COSEAlgorithm.MLDsa65,  -49, "ML-DSA-65", true, false, null),
                                (COSEAlgorithm.MLDsa87,  -50, "ML-DSA-87", true, false, null),
 
+                               // ML-DSA-44 with Ed25519 as a composite
+                               // [draft-ietf-jose-pq-composite-sigs-07]:
+                               // requested, not yet registered.
+                               (COSEAlgorithm.MLDsa44Ed25519, -58, "ML-DSA-44-Ed25519", true, false, null),
+
                                // RSA [RFC 8230, RFC 8812]: on no curve
                                // either, its keys are of key type RSA.
                                (COSEAlgorithm.PS256,    -37, "PS256",   true,  false, null),

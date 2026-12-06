@@ -60,6 +60,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// <param name="IsDeprecated">Whether this algorithm was deprecated in favour of a fully-specified one [RFC 9864].</param>
         /// <param name="Family">Which signature machinery this algorithm needs.</param>
         /// <param name="MLDsaParameterSet">The ML-DSA parameter set, or null for everything else.</param>
+        /// <param name="Composite">The composite of ML-DSA and a traditional scheme, or null for everything else.</param>
         private sealed class AlgorithmInfo(String               Name,
                                            String               Description,
                                            COSEAlgorithmFamily  Family,
@@ -69,7 +70,8 @@ namespace org.GraphDefined.Vanaheimr.Illias
                                            Boolean              IsDeprecated,
                                            MLDsaParameters?     MLDsaParameterSet = null,
                                            Int32?               TagSizeInBytes    = null,
-                                           Int32?               KeySizeInBytes    = null)
+                                           Int32?               KeySizeInBytes    = null,
+                                           CompositeMLDsaParameters?  Composite   = null)
         {
 
             public String               Name                     { get; } = Name;
@@ -82,6 +84,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
             public MLDsaParameters?     MLDsaParameterSet        { get; } = MLDsaParameterSet;
             public Int32?               TagSizeInBytes           { get; } = TagSizeInBytes;
             public Int32?               KeySizeInBytes           { get; } = KeySizeInBytes;
+            public CompositeMLDsaParameters?  Composite          { get; } = Composite;
 
         }
 
@@ -134,6 +137,14 @@ namespace org.GraphDefined.Vanaheimr.Illias
             {  -48, new ("ML-DSA-44", "CBOR Object Signing Algorithm for ML-DSA-44", COSEAlgorithmFamily.MLDSA, null,                     null,                      true,  false, MLDsaParameters.ml_dsa_44) },
             {  -49, new ("ML-DSA-65", "CBOR Object Signing Algorithm for ML-DSA-65", COSEAlgorithmFamily.MLDSA, null,                     null,                      true,  false, MLDsaParameters.ml_dsa_65) },
             {  -50, new ("ML-DSA-87", "CBOR Object Signing Algorithm for ML-DSA-87", COSEAlgorithmFamily.MLDSA, null,                     null,                      true,  false, MLDsaParameters.ml_dsa_87) },
+
+            // ML-DSA-44 and Ed25519 as one composite [RFC 10073], in COSE as
+            // draft-ietf-jose-pq-composite-sigs-07 has it: key type AKP, the
+            // public key mldsaPK || Ed25519 key, the private key the ML-DSA
+            // seed || the Ed25519 key, an empty context. The draft requests
+            // -58; it is not registered yet, and this entry is provisional
+            // until IANA says so.
+            {  -58, new ("ML-DSA-44-Ed25519", "ML-DSA-44 and Ed25519 composite (requested, draft-ietf-jose-pq-composite-sigs)", COSEAlgorithmFamily.CompositeMLDSA, null, null, true, false, Composite: CompositeMLDsaParameters.MLDsa44Ed25519) },
 
             // RSA [RFC 8230, RFC 8812]. On no curve either: its keys are of
             // key type RSA, and at least 2048 bits wide [RFC 8230, Section 6.1].
@@ -271,6 +282,16 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
             => registry.TryGetValue(Value, out var info)
                    ? info.MLDsaParameterSet
+                   : null;
+
+        /// <summary>
+        /// The composite of ML-DSA and a traditional scheme this algorithm is
+        /// [RFC 10073], or null for every algorithm that is not one.
+        /// </summary>
+        public CompositeMLDsaParameters?  CompositeParameters
+
+            => registry.TryGetValue(Value, out var info)
+                   ? info.Composite
                    : null;
 
         /// <summary>
@@ -440,6 +461,13 @@ namespace org.GraphDefined.Vanaheimr.Illias
         public static COSEAlgorithm  MLDsa87    { get; } = new ( -50);
 
         /// <summary>
+        /// ML-DSA-44 and Ed25519 as one composite (algorithm -58, requested by
+        /// draft-ietf-jose-pq-composite-sigs, not yet registered) [RFC 10073]:
+        /// valid only where both are. Its signature is 2484 bytes.
+        /// </summary>
+        public static COSEAlgorithm  MLDsa44Ed25519 { get; } = new ( -58);
+
+        /// <summary>
         /// RSASSA-PSS with SHA-256 (algorithm -37) [RFC 8230]: MGF1 with
         /// SHA-256 and a 32-byte salt. The RSA algorithm to choose where RSA
         /// has to be.
@@ -496,6 +524,23 @@ namespace org.GraphDefined.Vanaheimr.Illias
                 {
                     return new COSEAlgorithm(entry.Key);
                 }
+            }
+
+            return null;
+
+        }
+
+        /// <summary>
+        /// The COSE algorithm of the given composite of ML-DSA, if it has one.
+        /// </summary>
+        /// <param name="Composite">A composite of ML-DSA and a traditional scheme.</param>
+        public static COSEAlgorithm? TryGetFor(CompositeMLDsaParameters Composite)
+        {
+
+            foreach (var entry in registry)
+            {
+                if (entry.Value.Composite == Composite)
+                    return new COSEAlgorithm(entry.Key);
             }
 
             return null;
@@ -1225,6 +1270,8 @@ namespace org.GraphDefined.Vanaheimr.Illias
                 COSEAlgorithmFamily.ECDSA  => SignECDSA(ToBeSigned, PrivateKey, Random, Deterministic),
                 COSEAlgorithmFamily.EdDSA  => SignPure (ToBeSigned, PrivateKey, CreateEdDSASigner(PrivateKey, true)),
                 COSEAlgorithmFamily.MLDSA  => SignPure (ToBeSigned, PrivateKey, CreateMLDsaSigner(Deterministic), Random),
+                COSEAlgorithmFamily.CompositeMLDSA
+                                           => SignPure (ToBeSigned, PrivateKey, CreateCompositeSigner(Deterministic), Random),
                 COSEAlgorithmFamily.RSAPSS or
                 COSEAlgorithmFamily.RSAPKCS1
                                            => SignPure (ToBeSigned, PrivateKey, CreateRSASigner(PrivateKey, true, Deterministic), Random),
@@ -1343,6 +1390,17 @@ namespace org.GraphDefined.Vanaheimr.Illias
                         ?? throw new COSEException($"The COSE algorithm '{Name}' does not name an ML-DSA parameter set!"),
                     Deterministic);
 
+        /// <summary>
+        /// The signer of this composite, with the empty context COSE uses
+        /// (draft-ietf-jose-pq-composite-sigs, Section 4.1). Deterministic
+        /// asks it of the ML-DSA component; Ed25519 is deterministic anyway.
+        /// </summary>
+        private CompositeMLDsaSigner CreateCompositeSigner(Boolean Deterministic)
+
+            => new (CompositeParameters
+                        ?? throw new COSEException($"The COSE algorithm '{Name}' is not a composite of ML-DSA!"),
+                    Deterministic);
+
         #endregion
 
         #region (private) CreateRSASigner(Key, ForSigning, Deterministic)
@@ -1450,6 +1508,10 @@ namespace org.GraphDefined.Vanaheimr.Illias
                     case COSEAlgorithmFamily.MLDSA:
                         return VerifyPure(ToBeSigned, Signature, PublicKey,
                                           CreateMLDsaSigner(false), out ErrorResponse);
+
+                    case COSEAlgorithmFamily.CompositeMLDSA:
+                        return VerifyPure(ToBeSigned, Signature, PublicKey,
+                                          CreateCompositeSigner(false), out ErrorResponse);
 
                     case COSEAlgorithmFamily.RSAPSS:
                     case COSEAlgorithmFamily.RSAPKCS1:

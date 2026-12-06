@@ -516,6 +516,23 @@ namespace org.GraphDefined.Vanaheimr.Illias
                        => new (COSEKeyType.OKP, COSECurve.X448,
                                x448Public.GetEncoded(), null, null, KeyIdentifier, Algorithm),
 
+                   // A composite of ML-DSA [RFC 10073]: an algorithm key
+                   // pair as well, both halves one after the other.
+                   CompositeMLDsaPrivateKeyParameters  compositePrivate
+                       => new (COSEKeyType.AKP,
+                               KeyIdentifier:  KeyIdentifier,
+                               Algorithm:      Algorithm ?? COSEAlgorithm.TryGetFor(compositePrivate.Parameters)
+                                                   ?? throw new COSEException($"The composite {compositePrivate.Parameters.Name} has no COSE algorithm!"),
+                               Pub:            compositePrivate.GetPublicKey().GetEncoded(),
+                               Priv:           compositePrivate.GetEncoded()),
+
+                   CompositeMLDsaPublicKeyParameters   compositePublic
+                       => new (COSEKeyType.AKP,
+                               KeyIdentifier:  KeyIdentifier,
+                               Algorithm:      Algorithm ?? COSEAlgorithm.TryGetFor(compositePublic.Parameters)
+                                                   ?? throw new COSEException($"The composite {compositePublic.Parameters.Name} has no COSE algorithm!"),
+                               Pub:            compositePublic.GetEncoded()),
+
                    // ML-DSA: no curve, and the private key is the seed.
                    MLDsaPrivateKeyParameters    mlDsaPrivate
                        => new (COSEKeyType.AKP,
@@ -1283,6 +1300,29 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
             PublicKey = null;
 
+            if (Algorithm?.CompositeParameters is CompositeMLDsaParameters composite)
+            {
+
+                if (Pub is null)
+                {
+                    ErrorResponse = "A COSE key of key type AKP must carry its public key!";
+                    return false;
+                }
+
+                try
+                {
+                    PublicKey      = CompositeMLDsaPublicKeyParameters.FromEncoding(composite, Pub);
+                    ErrorResponse  = null;
+                    return true;
+                }
+                catch (Exception e)
+                {
+                    ErrorResponse = $"The public key of the COSE key is invalid: {e.Message}";
+                    return false;
+                }
+
+            }
+
             if (!TryGetMLDsaParameters(out var parameterSet, out ErrorResponse))
                 return false;
 
@@ -1495,6 +1535,43 @@ namespace org.GraphDefined.Vanaheimr.Illias
         {
 
             PrivateKey = null;
+
+            if (Algorithm?.CompositeParameters is CompositeMLDsaParameters composite)
+            {
+
+                if (Priv is null)
+                {
+                    ErrorResponse = "The COSE key holds no private key material!";
+                    return false;
+                }
+
+                try
+                {
+
+                    var privateKey = CompositeMLDsaPrivateKeyParameters.FromEncoding(composite, Priv);
+
+                    // The private key has to belong to the public key beside
+                    // it, if there is one: a composite whose halves came from
+                    // two keys would sign as neither.
+                    if (Pub is not null &&
+                        !privateKey.GetPublicKey().GetEncoded().AsSpan().SequenceEqual(Pub))
+                    {
+                        ErrorResponse = "The private key of the COSE key does not belong to its public key!";
+                        return false;
+                    }
+
+                    PrivateKey     = privateKey;
+                    ErrorResponse  = null;
+                    return true;
+
+                }
+                catch (Exception e)
+                {
+                    ErrorResponse = $"The private key of the COSE key is invalid: {e.Message}";
+                    return false;
+                }
+
+            }
 
             if (!TryGetMLDsaParameters(out var parameterSet, out ErrorResponse))
                 return false;

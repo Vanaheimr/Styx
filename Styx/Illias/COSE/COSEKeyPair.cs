@@ -224,6 +224,19 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
         #endregion
 
+        #region Composite ML-DSA
+
+        /// <summary>
+        /// A new key pair of ML-DSA-44 and Ed25519 as one composite [RFC 10073].
+        /// </summary>
+        public static COSEKeyPair NewMLDsa44Ed25519(AsymmetricCipherKeyPair?  KeyPair        = null,
+                                                    SecureRandom?             SecureRandom   = null)
+
+            => new (COSEAlgorithm.MLDsa44Ed25519,
+                    KeyPair ?? CompositeMLDsaPrivateKeyParameters.GenerateKeyPair(CompositeMLDsaParameters.MLDsa44Ed25519, SecureRandom));
+
+        #endregion
+
         #region RSA
 
         // RSA keys of at least 2048 bits [RFC 8230, Section 6.1]; a new key

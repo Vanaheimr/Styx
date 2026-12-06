@@ -58,6 +58,13 @@ namespace org.GraphDefined.Vanaheimr.Illias
         MLDSA,
 
         /// <summary>
+        /// A composite of ML-DSA and a traditional scheme [RFC 10073]: two
+        /// signatures over one message representative, valid only together.
+        /// Its key is an algorithm key pair as well.
+        /// </summary>
+        CompositeMLDSA,
+
+        /// <summary>
         /// RSASSA-PSS [RFC 8017, RFC 8230]: MGF1 with the hash of the
         /// algorithm, and a salt as long as that hash. Signs the digest; the
         /// signature is as wide as the modulus.

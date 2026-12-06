@@ -55,6 +55,7 @@ namespace org.GraphDefined.Vanaheimr.Illias.Tests
             () => COSEKeyPair.NewMLDsa44(),
             () => COSEKeyPair.NewMLDsa65(),
             () => COSEKeyPair.NewMLDsa87(),
+            () => COSEKeyPair.NewMLDsa44Ed25519(),
             () => COSEKeyPair.NewPS256(KeySizeInBits: 2048),
             () => COSEKeyPair.NewPS384(KeySizeInBits: 2048),
             () => COSEKeyPair.NewPS512(KeySizeInBits: 2048),
