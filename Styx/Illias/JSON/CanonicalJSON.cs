@@ -204,10 +204,20 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
                 case JTokenType.Object:
                     Writer.WriteStartObject();
-                    foreach (var property in ((JObject) Token).Properties().OrderBy(property => property.Name, StringComparer.Ordinal))
+                    String? previous = null;
+                    foreach (var (name, value) in ((JObject) Token).Properties().
+                                                       Select (property => (Name: WellFormed(property.Name), property.Value)).
+                                                       OrderBy(property => property.Name, StringComparer.Ordinal))
                     {
-                        Writer.WritePropertyName(property.Name);
-                        WriteNewtonsoftToken(Writer, property.Value);
+
+                        // Two names alike as written, e.g. "\uD800" and "\uDC00", both U+FFFD.
+                        if (name == previous)
+                            throw new NotSupportedException($"The property '{name}' is named twice and can not be represented as canonical RFC 8259 JSON.");
+
+                        previous = name;
+                        Writer.WritePropertyName(name);
+                        WriteNewtonsoftToken(Writer, value);
+
                     }
                     Writer.WriteEndObject();
                     break;
@@ -221,7 +231,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
                 case JTokenType.Property:
                     var jProperty = (JProperty) Token;
-                    Writer.WritePropertyName(jProperty.Name);
+                    Writer.WritePropertyName(WellFormed(jProperty.Name));
                     WriteNewtonsoftToken(Writer, jProperty.Value);
                     break;
 
@@ -265,7 +275,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
                     break;
 
                 case JTokenType.String:
-                    Writer.WriteStringValue(Convert.ToString(value, CultureInfo.InvariantCulture));
+                    Writer.WriteStringValue(WellFormed(Convert.ToString(value, CultureInfo.InvariantCulture)!));
                     break;
 
                 case JTokenType.Integer:
@@ -292,6 +302,39 @@ namespace org.GraphDefined.Vanaheimr.Illias
                     throw new NotSupportedException($"JValue type '{Value.Type}' can not be represented as canonical RFC 8259 JSON.");
 
             }
+
+        }
+
+        #endregion
+
+        #region (private static) WellFormed(Text)
+
+        /// <summary>
+        /// The given string, an unpaired surrogate in it U+FFFD, as canonical JSON writes it (section 2.3): written as
+        /// the character, as UTF-8, not as an escape, and sorted as U+FFFD (section 2.1). A surrogate pair stays the
+        /// character it encodes. The writer itself would write the escape "�" instead.
+        /// </summary>
+        /// <param name="Text">A string.</param>
+        private static String WellFormed(String Text)
+        {
+
+            if (Text.AsSpan().IndexOfAnyInRange('\uD800', '\uDFFF') < 0)
+                return Text;
+
+            var chars = Text.ToCharArray();
+
+            for (var i = 0; i < chars.Length; i++)
+            {
+
+                if (Char.IsHighSurrogate(chars[i]) && i + 1 < chars.Length && Char.IsLowSurrogate(chars[i + 1]))
+                    i++;
+
+                else if (Char.IsSurrogate(chars[i]))
+                    chars[i] = '�';
+
+            }
+
+            return new String(chars);
 
         }
 

@@ -159,6 +159,42 @@ namespace org.GraphDefined.Vanaheimr.Illias.Tests
 
         #endregion
 
+        #region Section_2_3_writes_an_unpaired_surrogate_as_the_character_U_FFFD()
+
+        /// <summary>
+        /// Section 2.3: an unpaired surrogate is written as U+FFFD, the character in UTF-8, not as the escape "�",
+        /// as WWCP_POI.TS writes it; a name is sorted as it is written, and two names written alike are refused.
+        /// </summary>
+        [Test]
+        public void Section_2_3_writes_an_unpaired_surrogate_as_the_character_U_FFFD()
+        {
+
+            var replacement = Char(0xFFFD);
+
+            using (Assert.EnterMultipleScope())
+            {
+
+                Assert.That(CanonicalJSON.Serialize(new JValue("a\uD800b")),               Is.EqualTo("\"a" + replacement + "b\""));
+                Assert.That(CanonicalJSON.Serialize(new JValue("\uDC00")),                 Is.EqualTo("\"" + replacement + "\""));
+                Assert.That(CanonicalJSON.Serialize(new JValue("\uDE00\uD83D")),           Is.EqualTo("\"" + replacement + replacement + "\""));
+                Assert.That(CanonicalJSON.Serialize(new JValue("😀\uD83D")),     Is.EqualTo("\"" + Esc("D83D") + Esc("DE00") + replacement + "\""));
+
+                // U+FFFD sorts after U+FF61, not before it as D800 would.
+                Assert.That(CanonicalJSON.Serialize(new JObject(new JProperty("\uD800", 1), new JProperty(Char(0xFF61), 2))),
+                            Is.EqualTo("{\"" + Char(0xFF61) + "\":2,\"" + replacement + "\":1}"));
+
+                Assert.That(() => CanonicalJSON.Serialize(new JObject(new JProperty("\uD800", 1), new JProperty("\uDC00", 2))),
+                            Throws.InstanceOf<NotSupportedException>());
+
+                Assert.That(() => CanonicalJSON.Serialize(new JObject(new JProperty("\uD800", 1), new JProperty(replacement, 2))),
+                            Throws.InstanceOf<NotSupportedException>());
+
+            }
+
+        }
+
+        #endregion
+
         #region Decimals_keep_their_scale()
 
         [Test]

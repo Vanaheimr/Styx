@@ -69,7 +69,9 @@ written as it is, in UTF-8, including `/`, `<`, `>`, `&`, `'`, `` ` ``,
 as U+00AD, U+200B, U+200D and U+2066.
 
 A string MUST NOT contain an unpaired surrogate; Styx writes U+FFFD instead,
-so that such strings can not be told apart from ones that contain U+FFFD.
+as the character, in UTF-8, so that such strings can not be told apart from
+ones that contain U+FFFD. A property name is sorted as it is written, and two
+names written alike, e.g. `"\uD800"` and `"\uDC00"`, are refused.
 
 This escaping is the one of .NET's `JavaScriptEncoder.UnsafeRelaxedJsonEscaping`.
 Which code points are *unassigned* depends on the Unicode version of the
