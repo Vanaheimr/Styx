@@ -114,27 +114,6 @@ namespace org.GraphDefined.Vanaheimr.Illias
             this.Timestamp  = Timestamp;
             this.Value      = Value;
 
-            json = new JObject(
-
-                       new JProperty("timestamp",  this.Timestamp.ToISO8601()),
-
-                       new JProperty("value",      Value is Byte    ||
-                                                   Value is Single  ||
-                                                   Value is Double  ||
-                                                   Value is Decimal ||
-                                                   Value is SByte   ||
-                                                   Value is Int16   ||
-                                                   Value is Int32   ||
-                                                   Value is Int64   ||
-                                                   Value is Int128  ||
-                                                   Value is UInt16  ||
-                                                   Value is UInt32  ||
-                                                   Value is UInt64  ||
-                                                   Value is UInt128
-                                                       ? Value
-                                                       : Value?.ToString())
-                   );
-
             unchecked
             {
 
@@ -182,10 +161,30 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
         #region ToJSON()
 
-        private readonly JObject json;
-
+        // Written when asked for, not with every timestamped value: most of them are never written as JSON.
         public JObject ToJSON()
-            => json;
+
+            => new (
+
+                   new JProperty("timestamp",  Timestamp.ToISO8601()),
+
+                   new JProperty("value",      Value is Byte    ||
+                                               Value is Single  ||
+                                               Value is Double  ||
+                                               Value is Decimal ||
+                                               Value is SByte   ||
+                                               Value is Int16   ||
+                                               Value is Int32   ||
+                                               Value is Int64   ||
+                                               Value is Int128  ||
+                                               Value is UInt16  ||
+                                               Value is UInt32  ||
+                                               Value is UInt64  ||
+                                               Value is UInt128
+                                                   ? Value
+                                                   : Value?.ToString())
+
+               );
 
         #endregion
 
