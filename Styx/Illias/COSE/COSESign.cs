@@ -355,6 +355,9 @@ namespace org.GraphDefined.Vanaheimr.Illias
             var algorithm                = SignatureProtectedHeader.Algorithm
                                                ?? throw new COSEException("The protected header bucket of the signature must name the signature algorithm!");
 
+            if (SignatureUnprotectedHeader?.PermitsAlgorithm(algorithm) == false)
+                throw new COSEException("Conflicting or unsupported alg header!");
+
             var bodyProtectedBytes       = (BodyProtectedHeader ?? COSEHeaders.Empty).ToProtectedByteArray();
             var signatureProtectedBytes  = SignatureProtectedHeader.ToProtectedByteArray();
 
@@ -450,6 +453,9 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
             var algorithm                = SignatureProtectedHeader.Algorithm
                                                ?? throw new COSEException("The protected header bucket of the signature must name the signature algorithm!");
+
+            if (SignatureUnprotectedHeader?.PermitsAlgorithm(algorithm) == false)
+                throw new COSEException("Conflicting or unsupported alg header!");
 
             if (!TryGetPayload(DetachedPayload, out var payload, out var errorResponse))
                 throw new COSEException(errorResponse);
@@ -553,6 +559,13 @@ namespace org.GraphDefined.Vanaheimr.Illias
                 statedAlgorithm.Value != algorithm.Value)
             {
                 ErrorResponse = $"This signature was created with the algorithm '{statedAlgorithm.Value.Name}', but the algorithm '{algorithm.Value.Name}' was expected!";
+                return false;
+            }
+
+            if (!Signature.ProtectedHeader.  PermitsAlgorithm(algorithm.Value) ||
+                !Signature.UnprotectedHeader.PermitsAlgorithm(algorithm.Value))
+            {
+                ErrorResponse = "This signature has a conflicting or unsupported alg header!";
                 return false;
             }
 

@@ -373,7 +373,129 @@ namespace org.GraphDefined.Vanaheimr.Illias
             this.KeyOperations         = KeyOperations?.       ToArray();
             this.AdditionalParameters  = AdditionalParameters?.ToArray() ?? [];
 
+            if (this.KeyOperations is not null)
+            {
+
+                if (this.KeyOperations.Any(static operation => operation.Kind is not CBORValueKind.UnsignedInteger
+                                                                                and not CBORValueKind.NegativeInteger
+                                                                                and not CBORValueKind.TextString))
+                {
+                    throw new COSEException("COSE key_ops must be an array of integer or text labels!");
+                }
+
+                // RFC 9053 Section 6.3: the public key of a key agreement has
+                // empty key_ops; nothing else may be left without operations.
+                if (this.KeyOperations.Count == 0 && (D is not null || !HasAgreementCurve))
+                    throw new COSEException("Only a public key for key agreement may have empty key_ops!");
+
+            }
+
         }
+
+        #endregion
+
+        #region Key operations and algorithm restrictions
+
+        /// <summary>
+        /// Whether this key is on a curve of its own key type that this
+        /// implementation agrees keys on.
+        /// </summary>
+        private Boolean HasAgreementCurve
+
+            => Curve.HasValue &&
+               Curve.Value.KeyType == KeyType &&
+               COSEKeyAgreement.IsAgreementCurve(Curve.Value);
+
+        /// <summary>
+        /// Whether key_ops permits the given operation. A key without key_ops
+        /// is unrestricted; unregistered or text labels grant nothing.
+        /// </summary>
+        /// <param name="Operation">A registered key operation [RFC 9052, Table 5].</param>
+        public Boolean AllowsOperation(COSEKeyOperation Operation)
+
+            => KeyOperations is null ||
+               KeyOperations.Any(operation => operation.TryGetInt64(out var value) && value == (Int64) Operation);
+
+        /// <summary>
+        /// Require key_ops to permit at least one of the given operations.
+        /// </summary>
+        /// <param name="Operations">The operations any one of which suffices.</param>
+        public void RequireOperation(params COSEKeyOperation[] Operations)
+        {
+            if (!Operations.Any(AllowsOperation))
+                throw new COSEException($"COSE key_ops does not permit the requested operation ({String.Join(" or ", Operations.Select(static operation => (Int32) operation))})!");
+        }
+
+        /// <summary>
+        /// Require this key to be usable with the given algorithm: the
+        /// algorithm the key names, if any, and a key type and curve the
+        /// algorithm works with [RFC 9052, Section 7.1].
+        /// </summary>
+        /// <param name="Algorithm">The algorithm the key is about to be used with.</param>
+        public void RequireAlgorithm(COSEAlgorithm Algorithm)
+        {
+
+            if (this.Algorithm.HasValue && this.Algorithm.Value != Algorithm)
+                throw new COSEException($"Requested '{Algorithm.Name}', but the key names '{this.Algorithm.Value.Name}'!");
+
+            var family = Algorithm.Family;
+
+            if (Algorithm.IsSupportedForSigning)
+            {
+
+                if (family is COSEAlgorithmFamily.RSAPSS or COSEAlgorithmFamily.RSAPKCS1)
+                {
+                    if (KeyType != COSEKeyType.RSA)
+                        throw new COSEException($"The COSE algorithm '{Algorithm.Name}' needs an RSA key!");
+                    return;
+                }
+
+                if (KeyType == COSEKeyType.RSA)
+                    throw new COSEException($"The COSE algorithm '{Algorithm.Name}' cannot use the parameters of an RSA key!");
+
+                if (family is COSEAlgorithmFamily.MLDSA or COSEAlgorithmFamily.CompositeMLDSA)
+                {
+                    if (KeyType != COSEKeyType.AKP || !this.Algorithm.HasValue)
+                        throw new COSEException("A signature with an algorithm key pair needs an AKP key with an algorithm!");
+                    return;
+                }
+
+                var curve = RequireCurve();
+
+                if (curve.KeyType != KeyType ||
+                    KeyType != (family == COSEAlgorithmFamily.ECDSA ? COSEKeyType.EC2 : COSEKeyType.OKP))
+                {
+                    throw new COSEException($"The key type does not match '{Algorithm.Name}' and '{curve.Name}'!");
+                }
+
+                if (family == COSEAlgorithmFamily.EdDSA && curve != COSECurve.Ed25519 && curve != COSECurve.Ed448)
+                    throw new COSEException($"'{curve.Name}' is not an EdDSA signature curve!");
+
+                if (Algorithm.FixedCurve.HasValue && Algorithm.FixedCurve.Value != curve)
+                    throw new COSEException($"The COSE algorithm '{Algorithm.Name}' is defined on the curve '{Algorithm.FixedCurve.Value.Name}', but the key is on the curve '{curve.Name}'!");
+
+            }
+
+            else if (family is COSEAlgorithmFamily.ECDHDirect or COSEAlgorithmFamily.ECDHKeyWrap)
+            {
+
+                var curve = RequireCurve();
+
+                if (curve.KeyType != KeyType || !COSEKeyAgreement.IsAgreementCurve(curve))
+                    throw new COSEException("ECDH requires a compatible EC2 or OKP key!");
+
+            }
+
+            else if (KeyType != COSEKeyType.Symmetric || family == COSEAlgorithmFamily.None)
+                throw new COSEException($"Incompatible key type for '{Algorithm.Name}'!");
+
+        }
+
+        private COSECurve RequireCurve()
+
+            => Curve.HasValue && Curve.Value.KeyType.HasValue
+                   ? Curve.Value
+                   : throw new COSEException("This COSE key does not name a registered curve!");
 
         #endregion
 
@@ -701,6 +823,35 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
             var additionalParameters = new List<KeyValuePair<CBORValue, CBORValue>>();
 
+            #region No label twice, and every label an integer or a text
+
+            // An ambiguous key is refused before anything is read from it:
+            // which of two values counts would otherwise depend on the reader.
+            var labels = new List<CBORValue>();
+
+            foreach (var parameter in CBOR.AsMap())
+            {
+
+                if (parameter.Key.Kind is not CBORValueKind.UnsignedInteger
+                                       and not CBORValueKind.NegativeInteger
+                                       and not CBORValueKind.TextString)
+                {
+                    ErrorResponse = "A COSE key label must be an integer or text!";
+                    return false;
+                }
+
+                if (labels.Any(label => label == parameter.Key))
+                {
+                    ErrorResponse = "A COSE key label must not appear more than once!";
+                    return false;
+                }
+
+                labels.Add(parameter.Key);
+
+            }
+
+            #endregion
+
             #region The key type first, because it decides what -1 and -2 mean
 
             // On an EC2 or OKP key, label -1 is the curve and -2 the x
@@ -972,27 +1123,38 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
             }
 
-            Key = new COSEKey(
-                      keyType.Value,
-                      curve,
-                      x,
-                      yBytes,
-                      d,
-                      keyIdentifier,
-                      algorithm,
-                      keyOperations,
-                      additionalParameters,
-                      pub,
-                      priv,
-                      k,
-                      n,
-                      e,
-                      p,
-                      q,
-                      dp,
-                      dq,
-                      qInv
-                  );
+            try
+            {
+
+                // The constructor refuses key_ops it cannot honour.
+                Key = new COSEKey(
+                          keyType.Value,
+                          curve,
+                          x,
+                          yBytes,
+                          d,
+                          keyIdentifier,
+                          algorithm,
+                          keyOperations,
+                          additionalParameters,
+                          pub,
+                          priv,
+                          k,
+                          n,
+                          e,
+                          p,
+                          q,
+                          dp,
+                          dq,
+                          qInv
+                      );
+
+            }
+            catch (COSEException exception)
+            {
+                ErrorResponse = exception.Message;
+                return false;
+            }
 
             ErrorResponse = null;
             return true;
@@ -2198,7 +2360,14 @@ namespace org.GraphDefined.Vanaheimr.Illias
                     null,
                     KeyIdentifier,
                     Algorithm,
-                    KeyOperations,
+                    // ECDH permits derivation only on the private half
+                    // [RFC 9053, Section 6.3]: its public half has empty key_ops.
+                    KeyOperations is not null &&
+                    HasAgreementCurve &&
+                    KeyOperations.All(static operation => operation.TryGetInt64(out var value) &&
+                                                          value is (Int64) COSEKeyOperation.DeriveKey or (Int64) COSEKeyOperation.DeriveBits)
+                        ? []
+                        : KeyOperations,
                     // The further primes of a multi-prime RSA key are private.
                     AdditionalParameters.Where(parameter => KeyType != COSEKeyType.RSA || parameter.Key != OtherPrimesLabel),
                     Pub,

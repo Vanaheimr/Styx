@@ -80,6 +80,18 @@ namespace org.GraphDefined.Vanaheimr.Illias
                    : null;
 
         /// <summary>
+        /// Whether this bucket permits the given algorithm: it states none,
+        /// or it states exactly this one as an integer. A text or unknown
+        /// "alg" permits nothing, so that a message never verifies under an
+        /// algorithm its own headers contradict.
+        /// </summary>
+        /// <param name="Algorithm">The algorithm about to be used.</param>
+        public Boolean PermitsAlgorithm(COSEAlgorithm Algorithm)
+
+            => !TryGet(COSEHeaderLabel.Algorithm, out var value) ||
+               (value.TryGetInt64(out var identifier) && identifier == Algorithm.Value);
+
+        /// <summary>
         /// The key identifier (label 4), or null when absent
         /// or not a byte string.
         /// </summary>

@@ -264,6 +264,9 @@ namespace org.GraphDefined.Vanaheimr.Illias
             if (ContentKey.KeyType != COSEKeyType.Symmetric || ContentKey.K is null)
                 throw new COSEException($"A COSE_Mac message needs a content key of key type Symmetric, but a key of key type {ContentKey.KeyType} was given!");
 
+            ContentKey.RequireAlgorithm(algorithm);
+            ContentKey.RequireOperation(COSEKeyOperation.MacCreate);
+
             var recipients = Recipients.ToArray();
 
             COSERecipient.EnsureRecipientsCompatible(recipients, "A COSE_Mac message");
@@ -332,6 +335,22 @@ namespace org.GraphDefined.Vanaheimr.Illias
             if (!algorithm.HasValue)
             {
                 ErrorResponse = "This COSE_Mac message does not state its MAC algorithm: Pass the expected algorithm explicitly!";
+                return false;
+            }
+
+            var statedAlgorithm = Algorithm;
+
+            if (statedAlgorithm.HasValue &&
+                statedAlgorithm.Value != algorithm.Value)
+            {
+                ErrorResponse = $"This COSE_Mac message was authenticated with the algorithm '{statedAlgorithm.Value.Name}', but the algorithm '{algorithm.Value.Name}' was expected!";
+                return false;
+            }
+
+            if (!ProtectedHeader.  PermitsAlgorithm(algorithm.Value) ||
+                !UnprotectedHeader.PermitsAlgorithm(algorithm.Value))
+            {
+                ErrorResponse = "This COSE_Mac message has a conflicting or unsupported alg header!";
                 return false;
             }
 

@@ -497,6 +497,42 @@ otherwise, so a message whose sender marked `x5chain` critical is **refused**
 there and **accepted** by `VerifyWithCertificateChain`. Same message, different
 answer, and the difference is truthful.
 
+### What a key allows, and what a message may claim
+
+A `COSEKey` keeps to its own restrictions (RFC 9052 §7.1), as Vanaheimr COSE
+0.17.0 does:
+
+- **`key_ops`** is enforced on every `COSEKey` route: `COSESign1.Sign`/`Verify`,
+  `COSEMac0`, `COSEMac`, `COSEEncrypt0`, `COSEEncrypt` and every recipient.
+  Signing needs `sign` and verifying needs `verify`. MAC creation needs
+  `MAC create` and MAC verification needs `MAC verify`. Encryption needs
+  `encrypt` or `wrap key` and decryption needs `decrypt` or `unwrap key`.
+  A key-encryption key needs `wrap key` or `encrypt` to wrap and `unwrap key`
+  or `decrypt` to unwrap. An ECDH private key needs `derive key` or
+  `derive bits`, and the peer's public key must have empty or absent `key_ops`.
+  A key without `key_ops` is unrestricted. Text or unregistered labels grant
+  nothing (`COSEKey.AllowsOperation`, `RequireOperation`).
+- **Empty `key_ops`** are only meaningful on the public half of a key agreement
+  key. Anywhere else they are refused. `ToPublicCOSEKey()` produces them for a
+  key that may only derive.
+- **The key's own `alg`** and its type must fit the algorithm in use
+  (`RequireAlgorithm`). RSA algorithms need an RSA key. ML-DSA and composite
+  need an AKP key. ECDSA needs EC2 and EdDSA needs Ed25519 or Ed448.
+  A fully specified algorithm needs its curve. ECDH needs an agreement curve.
+  Everything else needs a symmetric key.
+- **A key map with a label given twice**, or with a label that is neither an
+  integer nor text, is refused.
+- **An `alg` header that contradicts the algorithm in use** is refused in
+  either bucket, even when the caller passes `ExpectedAlgorithm`. So is an
+  `alg` that is text or unregistered (`COSEHeaders.PermitsAlgorithm`). This
+  holds for verification, for MAC and decryption, and when creating a message
+  with headers of your own. A recipient with such a header is skipped.
+
+A recipient whose key is not allowed is *skipped* rather than fatal, so a
+restricted key can still find the recipient it is meant for. The signing and
+countersigning overloads that take Bouncy Castle keys carry no `key_ops` and
+are not restricted.
+
 ## Countersignatures: signing someone else's signature
 
 A countersignature (RFC 9338) is not another signature of the payload — it is

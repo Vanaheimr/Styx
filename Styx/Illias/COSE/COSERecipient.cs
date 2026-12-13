@@ -242,6 +242,9 @@ namespace org.GraphDefined.Vanaheimr.Illias
             var kek        = KeyEncryptionKey.K!;
             var algorithm  = COSEAlgorithm.ForKeyWrap(kek.Length);
 
+            KeyEncryptionKey.RequireAlgorithm(algorithm);
+            KeyEncryptionKey.RequireOperation(COSEKeyOperation.WrapKey, COSEKeyOperation.Encrypt);
+
             return new COSERecipient(
                        [],
                        HeadersFor(algorithm, KeyIdentifier ?? KeyEncryptionKey.KeyIdentifier),
@@ -335,7 +338,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
             var keyLength            = ContentKeySizeOf(ContentAlgorithm);
             var protectedHeaderBytes = COSEHeaders.Create(algorithm).ToProtectedByteArray();
-            var secret               = COSEKeyAgreement.SharedSecret(EphemeralKey, RecipientKey);
+            var secret               = Agree(EphemeralKey, RecipientKey, algorithm);
 
             var contentKey = COSEKeyAgreement.DeriveKey(
                                  HashOf(algorithm),
@@ -397,7 +400,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
             var keyWrap              = COSEAlgorithm.ForKeyWrap(keySize);
             var protectedHeaderBytes = COSEHeaders.Create(Algorithm).ToProtectedByteArray();
-            var secret               = COSEKeyAgreement.SharedSecret(EphemeralKey, RecipientKey);
+            var secret               = Agree(EphemeralKey, RecipientKey, Algorithm);
 
             var keyEncryptionKey = COSEKeyAgreement.DeriveKey(
                                        HashOf(Algorithm),
@@ -439,8 +442,12 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
             var algorithm = Algorithm;
 
-            if (!algorithm.HasValue)
+            if (!algorithm.HasValue ||
+                !ProtectedHeader.  PermitsAlgorithm(algorithm.Value) ||
+                !UnprotectedHeader.PermitsAlgorithm(algorithm.Value))
+            {
                 return null;
+            }
 
             if (algorithm.Value.Family is COSEAlgorithmFamily.ECDHDirect or COSEAlgorithmFamily.ECDHKeyWrap)
                 return AgreedContentKey(algorithm.Value, Key, ContentAlgorithm);
@@ -448,29 +455,53 @@ namespace org.GraphDefined.Vanaheimr.Illias
             if (Key.KeyType != COSEKeyType.Symmetric || Key.K is null)
                 return null;
 
-            if (algorithm.Value.Family == COSEAlgorithmFamily.Direct)
+            try
             {
 
-                // "When this algorithm is used, the 'protected' field MUST be
-                // zero length" [RFC 9053, Section 6.1.1] - and a non-empty
-                // ciphertext would be key material this route does not carry.
-                if (ProtectedHeaderBytes.Length != 0 || Ciphertext.Length != 0)
-                    return null;
+                if (algorithm.Value.Family == COSEAlgorithmFamily.Direct)
+                {
 
-                return Key.K;
+                    // "When this algorithm is used, the 'protected' field MUST be
+                    // zero length" [RFC 9053, Section 6.1.1] - and a non-empty
+                    // ciphertext would be key material this route does not carry.
+                    if (ProtectedHeaderBytes.Length != 0 || Ciphertext.Length != 0)
+                        return null;
 
-            }
+                    // The shared key is the content key, so its restrictions
+                    // are those of the content algorithm it is used with.
+                    var content = ContentAlgorithm ?? Key.Algorithm;
 
-            if (algorithm.Value.Family == COSEAlgorithmFamily.KeyWrap)
-            {
+                    if (content.HasValue)
+                        Key.RequireAlgorithm(content.Value);
+
+                    if (content?.Family == COSEAlgorithmFamily.HMAC)
+                        Key.RequireOperation(COSEKeyOperation.MacVerify);
+
+                    else if (content?.Family is COSEAlgorithmFamily.AESGCM or COSEAlgorithmFamily.ChaCha20Poly1305)
+                        Key.RequireOperation(COSEKeyOperation.Decrypt, COSEKeyOperation.UnwrapKey);
+
+                    else if (Key.KeyOperations is not null || content.HasValue)
+                        return null;
+
+                    return Key.K;
+
+                }
 
                 // A key-encryption key of the wrong width for the algorithm
                 // named is somebody else's recipient rather than an error.
-                if (algorithm.Value.KeySizeInBytes != Key.K.Length)
-                    return null;
+                if (algorithm.Value.Family == COSEAlgorithmFamily.KeyWrap &&
+                    algorithm.Value.KeySizeInBytes == Key.K.Length)
+                {
+                    Key.RequireAlgorithm(algorithm.Value);
+                    Key.RequireOperation(COSEKeyOperation.UnwrapKey, COSEKeyOperation.Decrypt);
+                    return algorithm.Value.UnwrapKey(Ciphertext, Key.K);
+                }
 
-                return algorithm.Value.UnwrapKey(Ciphertext, Key.K);
-
+            }
+            catch (COSEException)
+            {
+                // A restricted key can still be the right one for another recipient.
+                return null;
             }
 
             return null;
@@ -517,7 +548,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
             try
             {
-                secret  = COSEKeyAgreement.SharedSecret(Key, ephemeral);
+                secret  = Agree(Key, ephemeral, Algorithm);
                 salt    = BytesParameter(COSEHeaderLabel.Salt);
                 partyU  = PartyInfo(COSEHeaderLabel.PartyUIdentity, COSEHeaderLabel.PartyUNonce, COSEHeaderLabel.PartyUOther);
                 partyV  = PartyInfo(COSEHeaderLabel.PartyVIdentity, COSEHeaderLabel.PartyVNonce, COSEHeaderLabel.PartyVOther);
@@ -853,6 +884,26 @@ namespace org.GraphDefined.Vanaheimr.Illias
                 entries.Add(new (COSEKey.YLabel, CBORValue.FromBytes(Key.Y!)));
 
             return CBORValue.FromMap(entries);
+
+        }
+
+        /// <summary>
+        /// The raw ECDH secret of a private and a public key, once both are
+        /// allowed to be used with the given key agreement: the algorithm
+        /// either names, the private key permitted to derive, and the public
+        /// key with empty or absent key_ops [RFC 9053, Section 6.3].
+        /// </summary>
+        private static Byte[] Agree(COSEKey PrivateKey, COSEKey PublicKey, COSEAlgorithm Algorithm)
+        {
+
+            PrivateKey.RequireAlgorithm(Algorithm);
+            PublicKey. RequireAlgorithm(Algorithm);
+            PrivateKey.RequireOperation(COSEKeyOperation.DeriveKey, COSEKeyOperation.DeriveBits);
+
+            if (PublicKey.KeyOperations is not null && PublicKey.KeyOperations.Count != 0)
+                throw new COSEException("ECDH requires empty or absent key_ops on the public key!");
+
+            return COSEKeyAgreement.SharedSecret(PrivateKey, PublicKey);
 
         }
 

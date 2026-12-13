@@ -319,6 +319,9 @@ namespace org.GraphDefined.Vanaheimr.Illias
                                 ?? Key.Algorithm
                                 ?? throw new COSEException("A COSE_Mac0 message needs a MAC algorithm: either on the key or within the protected header bucket!");
 
+            if (!ProtectedHeader.PermitsAlgorithm(algorithm) || UnprotectedHeader?.PermitsAlgorithm(algorithm) == false)
+                throw new COSEException("Conflicting or unsupported alg header!");
+
             EnsureUsable(Key, algorithm);
 
             var protectedHeaderBytes = ProtectedHeader.ToProtectedByteArray();
@@ -376,6 +379,9 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
             if (Key.Algorithm.HasValue && Key.Algorithm.Value != Algorithm)
                 throw new COSEException($"This message is to be authenticated with '{Algorithm.Name}', but the key names '{Key.Algorithm.Value.Name}' [RFC 9053, Section 3.1]!");
+
+            Key.RequireAlgorithm(Algorithm);
+            Key.RequireOperation(COSEKeyOperation.MacCreate);
 
         }
 
@@ -458,6 +464,13 @@ namespace org.GraphDefined.Vanaheimr.Illias
                 return false;
             }
 
+            if (!ProtectedHeader.  PermitsAlgorithm(algorithm.Value) ||
+                !UnprotectedHeader.PermitsAlgorithm(algorithm.Value))
+            {
+                ErrorResponse = "This COSE_Mac0 message has a conflicting or unsupported alg header!";
+                return false;
+            }
+
             if (algorithm.Value.Family != COSEAlgorithmFamily.HMAC)
             {
                 ErrorResponse = $"The COSE algorithm '{algorithm.Value.Name}' is not a message authentication algorithm: A COSE_Mac0 message can not be authenticated with a signature algorithm!";
@@ -467,6 +480,17 @@ namespace org.GraphDefined.Vanaheimr.Illias
             if (Key.KeyType != COSEKeyType.Symmetric || Key.K is null)
             {
                 ErrorResponse = $"A COSE_Mac0 message needs a COSE key of key type Symmetric [RFC 9053, Section 3.1], but a key of key type {Key.KeyType} was given!";
+                return false;
+            }
+
+            try
+            {
+                Key.RequireAlgorithm(algorithm.Value);
+                Key.RequireOperation(COSEKeyOperation.MacVerify);
+            }
+            catch (COSEException e)
+            {
+                ErrorResponse = e.Message;
                 return false;
             }
 

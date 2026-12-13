@@ -291,6 +291,9 @@ namespace org.GraphDefined.Vanaheimr.Illias
                                 ?? Key.Algorithm
                                 ?? throw new COSEException("An encrypted COSE message needs a content encryption algorithm: either on the key or within the protected header bucket!");
 
+            if (!ProtectedHeader.PermitsAlgorithm(algorithm) || UnprotectedHeader?.PermitsAlgorithm(algorithm) == false)
+                throw new COSEException("Conflicting or unsupported alg header!");
+
             EnsureUsable(Key, algorithm);
 
             var protectedHeaderBytes = ProtectedHeader.ToProtectedByteArray();
@@ -335,6 +338,9 @@ namespace org.GraphDefined.Vanaheimr.Illias
             if (Key.Algorithm.HasValue && Key.Algorithm.Value != Algorithm)
                 throw new COSEException($"This message is to be encrypted with '{Algorithm.Name}', but the key names '{Key.Algorithm.Value.Name}' [RFC 9053, Section 4.1]!");
 
+            Key.RequireAlgorithm(Algorithm);
+            Key.RequireOperation(COSEKeyOperation.Encrypt, COSEKeyOperation.WrapKey);
+
             if (Algorithm.KeySizeInBytes.HasValue && Key.K.Length != Algorithm.KeySizeInBytes.Value)
                 throw new COSEException($"The COSE algorithm '{Algorithm.Name}' needs a {Algorithm.KeySizeInBytes.Value}-byte key, but a {Key.K.Length}-byte key was given!");
 
@@ -372,6 +378,18 @@ namespace org.GraphDefined.Vanaheimr.Illias
             if (Key.KeyType != COSEKeyType.Symmetric || Key.K is null)
             {
                 ErrorResponse = $"A COSE_Encrypt0 message needs a COSE key of key type Symmetric, but a key of key type {Key.KeyType} was given!";
+                return false;
+            }
+
+            try
+            {
+                if ((ExpectedAlgorithm ?? Algorithm) is COSEAlgorithm algorithm)
+                    Key.RequireAlgorithm(algorithm);
+                Key.RequireOperation(COSEKeyOperation.Decrypt, COSEKeyOperation.UnwrapKey);
+            }
+            catch (COSEException e)
+            {
+                ErrorResponse = e.Message;
                 return false;
             }
 
@@ -430,6 +448,13 @@ namespace org.GraphDefined.Vanaheimr.Illias
             if (stated.HasValue && stated.Value != algorithm.Value)
             {
                 ErrorResponse = $"This COSE message was encrypted with the algorithm '{stated.Value.Name}', but the algorithm '{algorithm.Value.Name}' was expected!";
+                return false;
+            }
+
+            if (!ProtectedHeader.  PermitsAlgorithm(algorithm.Value) ||
+                !UnprotectedHeader.PermitsAlgorithm(algorithm.Value))
+            {
+                ErrorResponse = "This COSE message has a conflicting or unsupported alg header!";
                 return false;
             }
 

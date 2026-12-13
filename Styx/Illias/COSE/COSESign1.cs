@@ -433,6 +433,9 @@ namespace org.GraphDefined.Vanaheimr.Illias
                                       ?? ApplicationAlgorithm
                                       ?? throw new COSEException("Neither the protected header bucket nor the application context names the signature algorithm!");
 
+            if (!ProtectedHeader.PermitsAlgorithm(algorithm) || UnprotectedHeader?.PermitsAlgorithm(algorithm) == false)
+                throw new COSEException("Conflicting or unsupported alg header!");
+
             var protectedBytes  = ProtectedHeader.ToProtectedByteArray();
 
             var payload         = CanonicalizePayload
@@ -491,6 +494,12 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
             var algorithm = Key.Algorithm
                                 ?? throw new COSEException("The COSE key does not name the signature algorithm to use!");
+
+            if (!algorithm.IsSupportedForSigning)
+                throw new COSEException($"'{algorithm.Name}' is not a signature algorithm!");
+
+            Key.RequireOperation(COSEKeyOperation.Sign);
+            Key.RequireAlgorithm(algorithm);
 
             return Sign(Payload,
                         Key.ToPrivateKey(),
@@ -603,6 +612,13 @@ namespace org.GraphDefined.Vanaheimr.Illias
                 return false;
             }
 
+            if (!ProtectedHeader.  PermitsAlgorithm(algorithm.Value) ||
+                !UnprotectedHeader.PermitsAlgorithm(algorithm.Value))
+            {
+                ErrorResponse = "This COSE_Sign1 message has a conflicting or unsupported alg header!";
+                return false;
+            }
+
             #endregion
 
             #region The signature itself
@@ -637,6 +653,30 @@ namespace org.GraphDefined.Vanaheimr.Illias
                               Byte[]?                           ExternalAAD       = null,
                               Byte[]?                           DetachedPayload   = null)
         {
+
+            // The key's own restrictions, independently of what the message
+            // states [RFC 9052, Section 7.1].
+            try
+            {
+
+                Key.RequireOperation(COSEKeyOperation.Verify);
+
+                if ((Key.Algorithm ?? ProtectedHeader.Algorithm) is COSEAlgorithm algorithm)
+                {
+
+                    if (!algorithm.IsSupportedForSigning)
+                        throw new COSEException($"'{algorithm.Name}' is not a signature algorithm!");
+
+                    Key.RequireAlgorithm(algorithm);
+
+                }
+
+            }
+            catch (COSEException e)
+            {
+                ErrorResponse = e.Message;
+                return false;
+            }
 
             if (!Key.TryToPublicKey(out var publicKey, out ErrorResponse))
                 return false;
@@ -1135,6 +1175,9 @@ namespace org.GraphDefined.Vanaheimr.Illias
             var algorithm                     = CountersignatureProtectedHeader.Algorithm
                                                     ?? throw new COSEException("The protected header bucket of the countersignature must name the signature algorithm!");
 
+            if (CountersignatureUnprotectedHeader?.PermitsAlgorithm(algorithm) == false)
+                throw new COSEException("Conflicting or unsupported alg header!");
+
             if (!TryGetPayload(DetachedPayload, out var payload, out var errorResponse))
                 throw new COSEException(errorResponse);
 
@@ -1291,6 +1334,13 @@ namespace org.GraphDefined.Vanaheimr.Illias
                 statedAlgorithm.Value != algorithm.Value)
             {
                 ErrorResponse = $"This countersignature was created with the algorithm '{statedAlgorithm.Value.Name}', but the algorithm '{algorithm.Value.Name}' was expected!";
+                return false;
+            }
+
+            if (!Countersignature.ProtectedHeader.  PermitsAlgorithm(algorithm.Value) ||
+                !Countersignature.UnprotectedHeader.PermitsAlgorithm(algorithm.Value))
+            {
+                ErrorResponse = "This countersignature has a conflicting or unsupported alg header!";
                 return false;
             }
 
