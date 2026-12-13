@@ -489,6 +489,97 @@ namespace org.GraphDefined.Vanaheimr.Illias
         #endregion
 
 
+        #region (static) Sign(Payload, Key, ...)
+
+        /// <summary>
+        /// Sign the given payload with the given COSE key, taking the
+        /// signature algorithm and the key identifier from the key itself.
+        /// The key must be allowed to sign with its algorithm [RFC 9052,
+        /// Section 7.1].
+        /// </summary>
+        /// <param name="Payload">The payload to sign.</param>
+        /// <param name="Key">A COSE key holding private key material, an algorithm and an optional key identifier.</param>
+        /// <param name="ExternalAAD">Optional externally supplied data that is signed along with the payload without being transported within the message.</param>
+        /// <param name="DetachPayload">Whether to omit the payload from the message.</param>
+        /// <param name="Tagged">Whether to wrap the message within CBOR tag 98.</param>
+        /// <param name="Random">An optional source of randomness for the ECDSA nonce.</param>
+        /// <param name="CanonicalizePayload">Whether to rewrite a CBOR payload in the deterministic encoding of RFC 8949, Section 4.2.1 before signing it.</param>
+        public static COSESign Sign(Byte[]          Payload,
+                                    COSEKey         Key,
+                                    Byte[]?         ExternalAAD           = null,
+                                    Boolean         DetachPayload         = false,
+                                    Boolean         Tagged                = true,
+                                    SecureRandom?   Random                = null,
+                                    Boolean         Deterministic         = false,
+                                    Boolean         CanonicalizePayload   = true)
+        {
+
+            var algorithm = SigningAlgorithmOf(Key);
+
+            return Sign(Payload,
+                        Key.ToPrivateKey(),
+                        algorithm,
+                        Key.KeyIdentifier,
+                        ExternalAAD,
+                        DetachPayload,
+                        Tagged,
+                        Random,
+                        Deterministic,
+                        CanonicalizePayload);
+
+        }
+
+        #endregion
+
+        #region AddSignature(Key, ...)
+
+        /// <summary>
+        /// Return a copy of this message with one more signature over the
+        /// very same payload, made with the given COSE key, which must be
+        /// allowed to sign with its algorithm [RFC 9052, Section 7.1].
+        /// </summary>
+        /// <param name="Key">A COSE key holding private key material, an algorithm and an optional key identifier.</param>
+        /// <param name="ExternalAAD">Optional externally supplied data that is signed along with the payload without being transported within the message.</param>
+        /// <param name="DetachedPayload">The payload, when this message carries a detached one.</param>
+        /// <param name="Random">An optional source of randomness for the ECDSA nonce.</param>
+        public COSESign AddSignature(COSEKey         Key,
+                                     Byte[]?         ExternalAAD       = null,
+                                     Byte[]?         DetachedPayload   = null,
+                                     SecureRandom?   Random            = null,
+                                     Boolean         Deterministic     = false)
+        {
+
+            var algorithm = SigningAlgorithmOf(Key);
+
+            return AddSignature(Key.ToPrivateKey(),
+                                algorithm,
+                                Key.KeyIdentifier,
+                                ExternalAAD,
+                                DetachedPayload,
+                                Random,
+                                Deterministic);
+
+        }
+
+        private static COSEAlgorithm SigningAlgorithmOf(COSEKey Key)
+        {
+
+            var algorithm = Key.Algorithm
+                                ?? throw new COSEException("The COSE key does not name the signature algorithm to use!");
+
+            if (!algorithm.IsSupportedForSigning)
+                throw new COSEException($"'{algorithm.Name}' is not a signature algorithm!");
+
+            Key.RequireOperation(COSEKeyOperation.Sign);
+            Key.RequireAlgorithm(algorithm);
+
+            return algorithm;
+
+        }
+
+        #endregion
+
+
         #region Verify      (Signature, PublicKey, out ErrorResponse, ...)
 
         /// <summary>
@@ -497,7 +588,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// outcome of checking untrusted data.
         /// </summary>
         /// <param name="Signature">One of the signatures of this message.</param>
-        /// <param name="PublicKey">An elliptic curve public key.</param>
+        /// <param name="PublicKey">A public key.</param>
         /// <param name="ErrorResponse">The reason why the verification failed.</param>
         /// <param name="ExternalAAD">Optional externally supplied data that was signed along with the payload.</param>
         /// <param name="DetachedPayload">The payload, when this message carries a detached one.</param>
@@ -510,80 +601,40 @@ namespace org.GraphDefined.Vanaheimr.Illias
                               COSEAlgorithm?                    ExpectedAlgorithm   = null)
         {
 
-            #region Whether the signature belongs to this message at all
+            Byte[]? toBeSigned = null;
 
-            if (!signatures.Any(signature => ReferenceEquals(signature, Signature)))
-            {
-                ErrorResponse = "The given signature is not one of the signatures of this COSE_Sign message!";
-                return false;
-            }
+            return TryPrepare(Signature, DetachedPayload, out var payload, out ErrorResponse) &&
+                   VerifyPrepared(Signature, payload, ExternalAAD, ExpectedAlgorithm, PublicKey, ref toBeSigned, out ErrorResponse);
 
-            #endregion
+        }
 
-            #region The header parameters a recipient must understand
+        #endregion
 
-            if (!COSEHeaders.VerifyCriticalHeaderParameters(ProtectedHeader,
-                                                            UnprotectedHeader,
-                                                            out ErrorResponse))
-            {
-                return false;
-            }
+        #region Verify      (Signature, Key,       out ErrorResponse, ...)
 
-            if (!COSEHeaders.VerifyCriticalHeaderParameters(Signature.ProtectedHeader,
-                                                            Signature.UnprotectedHeader,
-                                                            out ErrorResponse))
-            {
-                return false;
-            }
+        /// <summary>
+        /// Verify one of the signatures of this message with the given COSE
+        /// key, within the key's own restrictions: it must be allowed to
+        /// verify, and its algorithm, when it names one, is the expected one.
+        /// </summary>
+        /// <param name="Signature">One of the signatures of this message.</param>
+        /// <param name="Key">A COSE key holding public (or private) key material.</param>
+        /// <param name="ErrorResponse">The reason why the verification failed.</param>
+        /// <param name="ExternalAAD">Optional externally supplied data that was signed along with the payload.</param>
+        /// <param name="DetachedPayload">The payload, when this message carries a detached one.</param>
+        /// <param name="ExpectedAlgorithm">The signature algorithm the caller expects, instead of the one the key names.</param>
+        public Boolean Verify(COSESignature                     Signature,
+                              COSEKey                           Key,
+                              [NotNullWhen(false)] out String?  ErrorResponse,
+                              Byte[]?                           ExternalAAD         = null,
+                              Byte[]?                           DetachedPayload     = null,
+                              COSEAlgorithm?                    ExpectedAlgorithm   = null)
+        {
 
-            #endregion
+            Byte[]? toBeSigned = null;
 
-            #region Which algorithm to verify with
-
-            var algorithm = ExpectedAlgorithm ?? Signature.ProtectedHeader.Algorithm;
-
-            if (!algorithm.HasValue)
-            {
-
-                ErrorResponse = Signature.UnprotectedHeader.Algorithm.HasValue
-                                    ? $"This signature states its algorithm '{Signature.UnprotectedHeader.Algorithm.Value.Name}' within the unprotected header bucket only, where it is not covered by the signature: Pass the expected algorithm explicitly in order to accept it!"
-                                    :  "This signature does not state its algorithm: Pass the expected algorithm explicitly!";
-
-                return false;
-
-            }
-
-            var statedAlgorithm = Signature.Algorithm;
-
-            if (statedAlgorithm.HasValue &&
-                statedAlgorithm.Value != algorithm.Value)
-            {
-                ErrorResponse = $"This signature was created with the algorithm '{statedAlgorithm.Value.Name}', but the algorithm '{algorithm.Value.Name}' was expected!";
-                return false;
-            }
-
-            if (!Signature.ProtectedHeader.  PermitsAlgorithm(algorithm.Value) ||
-                !Signature.UnprotectedHeader.PermitsAlgorithm(algorithm.Value))
-            {
-                ErrorResponse = "This signature has a conflicting or unsupported alg header!";
-                return false;
-            }
-
-            #endregion
-
-            #region The signature itself
-
-            if (!TryGetPayload(DetachedPayload, out var payload, out ErrorResponse))
-                return false;
-
-            return algorithm.Value.Verify(
-                       ToBeSigned(ProtectedHeaderBytes, Signature.ProtectedHeaderBytes, payload, ExternalAAD),
-                       Signature.Signature,
-                       PublicKey,
-                       out ErrorResponse
-                   );
-
-            #endregion
+            return TryPrepare(Signature, DetachedPayload, out var payload, out ErrorResponse) &&
+                   VerifyPrepared(Signature, payload, ExternalAAD, ExpectedAlgorithm, Key, ref toBeSigned, out ErrorResponse);
 
         }
 
@@ -596,7 +647,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// verifies, e.g. in order to answer "did this party sign this?"
         /// without knowing which of the signatures is theirs.
         /// </summary>
-        /// <param name="PublicKey">An elliptic curve public key.</param>
+        /// <param name="PublicKey">A public key.</param>
         /// <param name="Signature">The signature the given key verifies.</param>
         /// <param name="ErrorResponse">The reason why none of the signatures verified.</param>
         /// <param name="ExternalAAD">Optional externally supplied data that was signed along with the payload.</param>
@@ -627,6 +678,464 @@ namespace org.GraphDefined.Vanaheimr.Illias
             Signature      = null;
             ErrorResponse  = $"None of the {signatures.Length} signature(s) of this COSE_Sign message was verified by the given key!";
             return false;
+
+        }
+
+        #endregion
+
+        #region TryVerifyAny(Key,       out Signature, out ErrorResponse, ...)
+
+        /// <summary>
+        /// Find the first signature, in wire order, that the given COSE key
+        /// verifies within its own restrictions.
+        /// </summary>
+        /// <param name="Key">A COSE key holding public (or private) key material.</param>
+        /// <param name="Signature">The signature the given key verifies.</param>
+        /// <param name="ErrorResponse">The reason why none of the signatures verified.</param>
+        /// <param name="ExternalAAD">Optional externally supplied data that was signed along with the payload.</param>
+        /// <param name="DetachedPayload">The payload, when this message carries a detached one.</param>
+        /// <param name="ExpectedAlgorithm">The signature algorithm the caller expects, instead of the one the key names.</param>
+        public Boolean TryVerifyAny(COSEKey                                  Key,
+                                    [NotNullWhen(true)]  out COSESignature?  Signature,
+                                    [NotNullWhen(false)] out String?         ErrorResponse,
+                                    Byte[]?                                  ExternalAAD         = null,
+                                    Byte[]?                                  DetachedPayload     = null,
+                                    COSEAlgorithm?                           ExpectedAlgorithm   = null)
+        {
+
+            foreach (var signature in signatures)
+            {
+
+                if (Verify(signature,
+                           Key,
+                           out _,
+                           ExternalAAD,
+                           DetachedPayload,
+                           ExpectedAlgorithm))
+                {
+                    Signature      = signature;
+                    ErrorResponse  = null;
+                    return true;
+                }
+
+            }
+
+            Signature      = null;
+            ErrorResponse  = $"None of the {signatures.Length} signature(s) of this COSE_Sign message was verified by the given key!";
+            return false;
+
+        }
+
+        #endregion
+
+
+        #region VerifySignatures(Keys, ...)
+
+        /// <summary>
+        /// Check every signature against every given key, in wire order and in
+        /// the order of the keys. Aliases of one key keep their own results:
+        /// use VerifyThreshold to count distinct signers. The result holds no
+        /// key material.
+        /// Throws a COSEException when the signatures times the keys exceed
+        /// MaxVerificationPairs, before any cryptographic work.
+        /// </summary>
+        /// <param name="Keys">The COSE keys to try.</param>
+        /// <param name="ExternalAAD">Optional externally supplied data, shared by all signatures.</param>
+        /// <param name="ExternalAADForSignature">Optional externally supplied data per signature and its index in wire order, instead of ExternalAAD.</param>
+        /// <param name="DetachedPayload">The payload, when this message carries a detached one.</param>
+        /// <param name="ExpectedAlgorithm">The signature algorithm the caller expects, instead of the one each key names.</param>
+        /// <param name="MaxVerificationPairs">The maximum number of signatures times keys. Default: 4,096.</param>
+        public IReadOnlyList<COSESignatureVerification> VerifySignatures(IReadOnlyList<COSEKey>                  Keys,
+                                                                         Byte[]?                                 ExternalAAD               = null,
+                                                                         Func<COSESignature, Int32, Byte[]?>?    ExternalAADForSignature   = null,
+                                                                         Byte[]?                                 DetachedPayload           = null,
+                                                                         COSEAlgorithm?                          ExpectedAlgorithm         = null,
+                                                                         Int64                                   MaxVerificationPairs      = DefaultMaxVerificationPairs)
+        {
+
+            if (!WithinPairBudget(Keys, MaxVerificationPairs, out var errorResponse))
+                throw new COSEException(errorResponse);
+
+            var rows = new List<COSESignatureVerification>(signatures.Length);
+
+            for (var signatureIndex = 0; signatureIndex < signatures.Length; signatureIndex++)
+            {
+
+                var signature   = signatures[signatureIndex];
+                var aad         = ExternalAADForSignature is not null
+                                      ? ExternalAADForSignature(signature, signatureIndex)
+                                      : ExternalAAD;
+                var prepared    = TryPrepare(signature, DetachedPayload, out var payload, out var prepareError);
+                var results     = new List<COSEKeyVerification>(Keys.Count);
+                Byte[]? toBeSigned = null;
+
+                for (var keyIndex = 0; keyIndex < Keys.Count; keyIndex++)
+                {
+
+                    String? keyError = prepareError;
+
+                    var verified = prepared &&
+                                   VerifyPrepared(signature, payload!, aad, ExpectedAlgorithm, Keys[keyIndex], ref toBeSigned, out keyError);
+
+                    results.Add(new COSEKeyVerification(keyIndex, verified, verified ? null : keyError));
+
+                }
+
+                rows.Add(new COSESignatureVerification(signatureIndex, results));
+
+            }
+
+            return rows;
+
+        }
+
+        #endregion
+
+        #region VerifyAll      (Keys, out ErrorResponse, ...)
+
+        /// <summary>
+        /// Require exactly one valid signature per given key, in any order.
+        /// Missing, extra or repeated signers fail this check.
+        /// </summary>
+        /// <param name="Keys">The COSE keys of all expected signers.</param>
+        /// <param name="ErrorResponse">The reason why the check failed.</param>
+        /// <param name="ExternalAAD">Optional externally supplied data, shared by all signatures.</param>
+        /// <param name="ExternalAADForSignature">Optional externally supplied data per signature and its index in wire order, instead of ExternalAAD.</param>
+        /// <param name="DetachedPayload">The payload, when this message carries a detached one.</param>
+        /// <param name="ExpectedAlgorithm">The signature algorithm the caller expects, instead of the one each key names.</param>
+        /// <param name="MaxVerificationPairs">The maximum number of signatures times keys. Default: 4,096.</param>
+        public Boolean VerifyAll(IReadOnlyList<COSEKey>                  Keys,
+                                 [NotNullWhen(false)] out String?        ErrorResponse,
+                                 Byte[]?                                 ExternalAAD               = null,
+                                 Func<COSESignature, Int32, Byte[]?>?    ExternalAADForSignature   = null,
+                                 Byte[]?                                 DetachedPayload           = null,
+                                 COSEAlgorithm?                          ExpectedAlgorithm         = null,
+                                 Int64                                   MaxVerificationPairs      = DefaultMaxVerificationPairs)
+        {
+
+            if (Keys.Count != signatures.Length)
+            {
+                ErrorResponse = "Expected exactly one signature per supplied key!";
+                return false;
+            }
+
+            return VerifyThreshold(Keys,
+                                   Keys.Count,
+                                   out ErrorResponse,
+                                   ExternalAAD,
+                                   ExternalAADForSignature,
+                                   DetachedPayload,
+                                   ExpectedAlgorithm,
+                                   MaxVerificationPairs);
+
+        }
+
+        #endregion
+
+        #region VerifyThreshold(Keys, Threshold, out ErrorResponse, ...)
+
+        /// <summary>
+        /// Require at least Threshold distinct public keys to verify distinct
+        /// signatures. Extra signatures may fail. Neither their order nor a
+        /// key identifier establishes who signed: aliases of the same public
+        /// key, each with its own restrictions, count once, a symmetric key
+        /// never, and repeated signature bytes only once.
+        /// </summary>
+        /// <param name="Keys">The COSE keys of the possible signers.</param>
+        /// <param name="Threshold">How many distinct signers are required.</param>
+        /// <param name="ErrorResponse">The reason why the check failed.</param>
+        /// <param name="ExternalAAD">Optional externally supplied data, shared by all signatures.</param>
+        /// <param name="ExternalAADForSignature">Optional externally supplied data per signature and its index in wire order, instead of ExternalAAD.</param>
+        /// <param name="DetachedPayload">The payload, when this message carries a detached one.</param>
+        /// <param name="ExpectedAlgorithm">The signature algorithm the caller expects, instead of the one each key names.</param>
+        /// <param name="MaxVerificationPairs">The maximum number of signatures times keys. Default: 4,096.</param>
+        public Boolean VerifyThreshold(IReadOnlyList<COSEKey>                  Keys,
+                                       Int32                                   Threshold,
+                                       [NotNullWhen(false)] out String?        ErrorResponse,
+                                       Byte[]?                                 ExternalAAD               = null,
+                                       Func<COSESignature, Int32, Byte[]?>?    ExternalAADForSignature   = null,
+                                       Byte[]?                                 DetachedPayload           = null,
+                                       COSEAlgorithm?                          ExpectedAlgorithm         = null,
+                                       Int64                                   MaxVerificationPairs      = DefaultMaxVerificationPairs)
+        {
+
+            if (Threshold < 1)
+            {
+                ErrorResponse = "The signature threshold must be a positive integer!";
+                return false;
+            }
+
+            if (Threshold > Keys.Count || Threshold > signatures.Length)
+            {
+                ErrorResponse = "The signature threshold exceeds the available keys or signatures!";
+                return false;
+            }
+
+            if (!WithinPairBudget(Keys, MaxVerificationPairs, out ErrorResponse))
+                return false;
+
+            // Group the keys by their public material, keeping every alias
+            // with its own algorithm and key_ops restrictions.
+            var candidates = new List<(String Thumbprint, List<COSEKey> Aliases)>();
+
+            foreach (var key in Keys)
+            {
+
+                if (key.KeyType == COSEKeyType.Symmetric)
+                    continue;
+
+                String thumbprint;
+
+                try
+                {
+                    thumbprint = Convert.ToHexString(key.Thumbprint());
+                }
+                catch (COSEException)
+                {
+                    // A key without a usable public thumbprint cannot count.
+                    continue;
+                }
+
+                var index = candidates.FindIndex(candidate => candidate.Thumbprint == thumbprint);
+
+                if (index < 0)
+                    candidates.Add((thumbprint, [ key ]));
+                else
+                    candidates[index].Aliases.Add(key);
+
+            }
+
+            if (Threshold > candidates.Count)
+            {
+                ErrorResponse = "Too few distinct public keys for the signature threshold!";
+                return false;
+            }
+
+            var counted            = new HashSet<String>();
+            var countedSignatures  = new HashSet<String>();
+
+            for (var signatureIndex = 0; signatureIndex < signatures.Length; signatureIndex++)
+            {
+
+                var signature    = signatures[signatureIndex];
+                var fingerprint  = Convert.ToHexString(signature.Signature);
+
+                if (countedSignatures.Contains(fingerprint))
+                    continue;
+
+                var aad          = ExternalAADForSignature is not null
+                                       ? ExternalAADForSignature(signature, signatureIndex)
+                                       : ExternalAAD;
+
+                if (!TryPrepare(signature, DetachedPayload, out var payload, out _))
+                    continue;
+
+                Byte[]? toBeSigned = null;
+
+                foreach (var (thumbprint, aliases) in candidates)
+                {
+
+                    if (counted.Contains(thumbprint))
+                        continue;
+
+                    var verified = false;
+
+                    foreach (var alias in aliases)
+                    {
+                        if (VerifyPrepared(signature, payload, aad, ExpectedAlgorithm, alias, ref toBeSigned, out _))
+                        {
+                            verified = true;
+                            break;
+                        }
+                    }
+
+                    if (!verified)
+                        continue;
+
+                    counted.          Add(thumbprint);
+                    countedSignatures.Add(fingerprint);
+
+                    if (counted.Count == Threshold)
+                    {
+                        ErrorResponse = null;
+                        return true;
+                    }
+
+                    break;
+
+                }
+
+            }
+
+            ErrorResponse = $"Only {counted.Count} distinct signers verified, need {Threshold}!";
+            return false;
+
+        }
+
+        #endregion
+
+
+        #region (private) WithinPairBudget(Keys, MaxVerificationPairs, out ErrorResponse)
+
+        /// <summary>
+        /// The default maximum number of signatures times keys of a single
+        /// multi-key verification.
+        /// </summary>
+        public const Int64 DefaultMaxVerificationPairs = 4096;
+
+        private Boolean WithinPairBudget(IReadOnlyList<COSEKey>            Keys,
+                                         Int64                             MaxVerificationPairs,
+                                         [NotNullWhen(false)] out String?  ErrorResponse)
+        {
+
+            ErrorResponse = MaxVerificationPairs < 0
+                                ? "MaxVerificationPairs must not be negative!"
+                                : (Int64) signatures.Length * Keys.Count > MaxVerificationPairs
+                                      ? "The number of signature and key pairs exceeds MaxVerificationPairs!"
+                                      : null;
+
+            return ErrorResponse is null;
+
+        }
+
+        #endregion
+
+        #region (private) TryPrepare(Signature, DetachedPayload, out Payload, out ErrorResponse)
+
+        /// <summary>
+        /// The checks that depend on the signature but not on the key: that
+        /// it belongs to this message, the critical header parameters of the
+        /// body and of the signature, and the payload.
+        /// </summary>
+        private Boolean TryPrepare(COSESignature                     Signature,
+                                   Byte[]?                           DetachedPayload,
+                                   [NotNullWhen(true)]  out Byte[]?  Payload,
+                                   [NotNullWhen(false)] out String?  ErrorResponse)
+        {
+
+            Payload = null;
+
+            if (!signatures.Any(signature => ReferenceEquals(signature, Signature)))
+            {
+                ErrorResponse = "The given signature is not one of the signatures of this COSE_Sign message!";
+                return false;
+            }
+
+            if (!COSEHeaders.VerifyCriticalHeaderParameters(ProtectedHeader,
+                                                            UnprotectedHeader,
+                                                            out ErrorResponse))
+            {
+                return false;
+            }
+
+            if (!COSEHeaders.VerifyCriticalHeaderParameters(Signature.ProtectedHeader,
+                                                            Signature.UnprotectedHeader,
+                                                            out ErrorResponse))
+            {
+                return false;
+            }
+
+            return TryGetPayload(DetachedPayload, out Payload, out ErrorResponse);
+
+        }
+
+        #endregion
+
+        #region (private) VerifyPrepared(Signature, Payload, ExternalAAD, ExpectedAlgorithm, Key,       ref SigStructure, out ErrorResponse)
+
+        private Boolean VerifyPrepared(COSESignature                     Signature,
+                                       Byte[]                            Payload,
+                                       Byte[]?                           ExternalAAD,
+                                       COSEAlgorithm?                    ExpectedAlgorithm,
+                                       COSEKey                           Key,
+                                       ref Byte[]?                       SigStructure,
+                                       [NotNullWhen(false)] out String?  ErrorResponse)
+        {
+
+            var expected = ExpectedAlgorithm ?? Key.Algorithm;
+
+            // The key's own restrictions, independently of what the
+            // signature states [RFC 9052, Section 7.1].
+            try
+            {
+
+                Key.RequireOperation(COSEKeyOperation.Verify);
+
+                if ((expected ?? Signature.ProtectedHeader.Algorithm) is COSEAlgorithm algorithm)
+                {
+
+                    if (!algorithm.IsSupportedForSigning)
+                        throw new COSEException($"'{algorithm.Name}' is not a signature algorithm!");
+
+                    Key.RequireAlgorithm(algorithm);
+
+                }
+
+            }
+            catch (COSEException e)
+            {
+                ErrorResponse = e.Message;
+                return false;
+            }
+
+            if (!Key.TryToPublicKey(out var publicKey, out ErrorResponse))
+                return false;
+
+            return VerifyPrepared(Signature, Payload, ExternalAAD, expected, publicKey, ref SigStructure, out ErrorResponse);
+
+        }
+
+        #endregion
+
+        #region (private) VerifyPrepared(Signature, Payload, ExternalAAD, ExpectedAlgorithm, PublicKey, ref SigStructure, out ErrorResponse)
+
+        private Boolean VerifyPrepared(COSESignature                     Signature,
+                                       Byte[]                            Payload,
+                                       Byte[]?                           ExternalAAD,
+                                       COSEAlgorithm?                    ExpectedAlgorithm,
+                                       AsymmetricKeyParameter            PublicKey,
+                                       ref Byte[]?                       SigStructure,
+                                       [NotNullWhen(false)] out String?  ErrorResponse)
+        {
+
+            var algorithm = ExpectedAlgorithm ?? Signature.ProtectedHeader.Algorithm;
+
+            if (!algorithm.HasValue)
+            {
+
+                ErrorResponse = Signature.UnprotectedHeader.Algorithm.HasValue
+                                    ? $"This signature states its algorithm '{Signature.UnprotectedHeader.Algorithm.Value.Name}' within the unprotected header bucket only, where it is not covered by the signature: Pass the expected algorithm explicitly in order to accept it!"
+                                    :  "This signature does not state its algorithm: Pass the expected algorithm explicitly!";
+
+                return false;
+
+            }
+
+            var statedAlgorithm = Signature.Algorithm;
+
+            if (statedAlgorithm.HasValue &&
+                statedAlgorithm.Value != algorithm.Value)
+            {
+                ErrorResponse = $"This signature was created with the algorithm '{statedAlgorithm.Value.Name}', but the algorithm '{algorithm.Value.Name}' was expected!";
+                return false;
+            }
+
+            if (!Signature.ProtectedHeader.  PermitsAlgorithm(algorithm.Value) ||
+                !Signature.UnprotectedHeader.PermitsAlgorithm(algorithm.Value))
+            {
+                ErrorResponse = "This signature has a conflicting or unsupported alg header!";
+                return false;
+            }
+
+            // Sig_structure does not depend on the key: encoded once per signature.
+            SigStructure ??= ToBeSigned(ProtectedHeaderBytes, Signature.ProtectedHeaderBytes, Payload, ExternalAAD);
+
+            return algorithm.Value.Verify(
+                       SigStructure,
+                       Signature.Signature,
+                       PublicKey,
+                       out ErrorResponse
+                   );
 
         }
 

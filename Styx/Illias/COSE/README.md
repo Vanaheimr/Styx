@@ -419,6 +419,41 @@ Its `Sig_structure` has **five** elements rather than four, with the protected
 bucket of the individual signature between the body and the external data:
 `["Signature", body_protected, sign_protected, external_aad, payload]`.
 
+### Signer policies
+
+With `COSEKey`s, each within its own `key_ops` and `alg`, a verifier states
+what it requires, as Vanaheimr COSE 0.17.0 does:
+
+```csharp
+// Exactly the expected signers, one signature each, in any order.
+message.VerifyAll([ meterKey, backendKey ], out var error);
+
+// At least two distinct signers out of the given keys.
+message.VerifyThreshold(boardKeys, 2, out error, ExternalAADForSignature: (signature, index) => aad[index]);
+
+// Every signature against every key, for a report: no key material in it.
+var rows = message.VerifySignatures(candidateKeys, DetachedPayload: payload);
+```
+
+- **Who signed is decided by the key, not the wire.** Neither the order of the
+  signatures nor a `kid` counts. Aliases of one public key, each with its own
+  restrictions, count once. A symmetric key never counts, and repeated
+  signature bytes count only once.
+- **`VerifyAll`** needs exactly one signature per key. A missing, extra or
+  repeated signer fails it. **`VerifyThreshold`** lets extra signatures fail.
+- **Each signature may have its own external data**
+  (`ExternalAADForSignature`, by its index in wire order) instead of a shared
+  `ExternalAAD`.
+- **A budget comes first.** Signatures times keys may not exceed
+  `MaxVerificationPairs` (default 4,096), checked before any external data is
+  resolved or any signature is checked. `VerifySignatures` throws, the other
+  two fail.
+- `Sig_structure` is encoded once per signature, whatever the number of keys.
+
+`COSESign.Sign`, `AddSignature`, `Verify` and `TryVerifyAny` also take a
+`COSEKey`. They then sign only with a key allowed to sign and verify only with
+a key allowed to verify.
+
 ## Where the key came from
 
 Verifying with a public key answers *“was this signed with that key”*. It does
@@ -502,7 +537,7 @@ answer, and the difference is truthful.
 A `COSEKey` keeps to its own restrictions (RFC 9052 §7.1), as Vanaheimr COSE
 0.17.0 does:
 
-- **`key_ops`** is enforced on every `COSEKey` route: `COSESign1.Sign`/`Verify`,
+- **`key_ops`** is enforced on every `COSEKey` route: `COSESign1.Sign`/`Verify`, `COSESign.Sign`/`AddSignature`/`Verify`,
   `COSEMac0`, `COSEMac`, `COSEEncrypt0`, `COSEEncrypt` and every recipient.
   Signing needs `sign` and verifying needs `verify`. MAC creation needs
   `MAC create` and MAC verification needs `MAC verify`. Encryption needs
@@ -529,9 +564,9 @@ A `COSEKey` keeps to its own restrictions (RFC 9052 §7.1), as Vanaheimr COSE
   with headers of your own. A recipient with such a header is skipped.
 
 A recipient whose key is not allowed is *skipped* rather than fatal, so a
-restricted key can still find the recipient it is meant for. The signing and
-countersigning overloads that take Bouncy Castle keys carry no `key_ops` and
-are not restricted.
+restricted key can still find the recipient it is meant for. The same holds on
+`COSESign` and its signer policies. The overloads that take Bouncy Castle keys
+carry no `key_ops` and are not restricted.
 
 ## Countersignatures: signing someone else's signature
 
