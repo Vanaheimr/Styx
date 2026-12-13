@@ -724,10 +724,12 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// arrived with unless the key it ends in is the key that signed, so
         /// the two are never checked apart from one another here.
         ///
-        /// What this does not do: revocation, name constraints, policies. And
-        /// it answers "this key belongs to that subject, attested by someone
-        /// I trust" - whether that subject may state what it states remains
-        /// the caller's question.
+        /// The chain is validated as COSECertificateChain.Validate describes,
+        /// path length, name constraints, extended key usage and policies
+        /// included; revocation only through the caller's local check. And it
+        /// answers "this key belongs to that subject, attested by someone I
+        /// trust" - whether that subject may state what it states remains the
+        /// caller's question.
         /// </summary>
         /// <param name="TrustAnchors">The certificates trusted a priori.</param>
         /// <param name="Signer">The end-entity certificate whose key verified the signature.</param>
@@ -736,13 +738,19 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// <param name="DetachedPayload">The payload, when this message carries a detached one.</param>
         /// <param name="ExpectedAlgorithm">The signature algorithm the caller expects.</param>
         /// <param name="At">The point in time to validate the certificates at, now by default.</param>
+        /// <param name="RequiredExtendedKeyUsage">The extendedKeyUsage OID the end-entity certificate must name.</param>
+        /// <param name="RequiredCertificatePolicy">The policy OID the end entity and every intermediate must assert.</param>
+        /// <param name="CheckRevocation">A local, synchronous revocation check of every certificate but the anchor.</param>
         public Boolean VerifyWithCertificateChain(IEnumerable<X509Certificate>             TrustAnchors,
                                                   [NotNullWhen(true)]  out X509Certificate?  Signer,
                                                   [NotNullWhen(false)] out String?           ErrorResponse,
-                                                  Byte[]?                                    ExternalAAD         = null,
-                                                  Byte[]?                                    DetachedPayload     = null,
-                                                  COSEAlgorithm?                             ExpectedAlgorithm   = null,
-                                                  DateTimeOffset?                            At                  = null)
+                                                  Byte[]?                                    ExternalAAD                 = null,
+                                                  Byte[]?                                    DetachedPayload             = null,
+                                                  COSEAlgorithm?                             ExpectedAlgorithm           = null,
+                                                  DateTimeOffset?                            At                          = null,
+                                                  String?                                    RequiredExtendedKeyUsage    = null,
+                                                  String?                                    RequiredCertificatePolicy   = null,
+                                                  COSERevocationCheck?                       CheckRevocation             = null)
         {
 
             Signer = null;
@@ -788,8 +796,15 @@ namespace org.GraphDefined.Vanaheimr.Illias
                 return false;
             }
 
-            if (!chain.Validate(TrustAnchors, out ErrorResponse, At))
+            if (!chain.Validate(TrustAnchors,
+                                out ErrorResponse,
+                                At,
+                                RequiredExtendedKeyUsage,
+                                RequiredCertificatePolicy,
+                                CheckRevocation))
+            {
                 return false;
+            }
 
             #endregion
 

@@ -183,6 +183,16 @@ namespace org.GraphDefined.Vanaheimr.Illias
                         return false;
                     }
 
+                    // Names and path extensions are read as a path validation
+                    // will read them; a certificate whose names or extensions
+                    // are malformed is refused here, as Vanaheimr COSE refuses
+                    // it when parsing.
+                    if (!COSECertificatePath.TryRead(certificate, out _, out var pathError))
+                    {
+                        ErrorResponse = $"The certificate at position {position} of the COSE_X509 is invalid: {pathError}";
+                        return false;
+                    }
+
                     certs.Add(certificate);
 
                 }
@@ -257,7 +267,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
         #endregion
 
-        #region Validate(TrustAnchors, out ErrorResponse, At = null)
+        #region Validate(TrustAnchors, out ErrorResponse, At = null, RequiredExtendedKeyUsage = null, RequiredCertificatePolicy = null, CheckRevocation = null)
 
         /// <summary>
         /// Validate this chain against the given trust anchors: every
@@ -272,19 +282,36 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// COSESign1.VerifyWithCertificateChain(...), and without it a valid
         /// chain says nothing about the signature it travelled with.
         ///
-        /// Revocation is not checked. Neither are name constraints, policies
-        /// or path length limits beyond the CA flag.
+        /// The path then has to keep the constraints its certificates state,
+        /// configured anchors included: pathLenConstraint, name constraints,
+        /// extended key usage, certificate policies, and no critical extension
+        /// this implementation cannot process. A certificate that restricts
+        /// its extended key usage passes only when the caller names the
+        /// purpose it expects; a required policy has to be asserted by the end
+        /// entity and every intermediate. Revocation is checked only through
+        /// a local callback, and only an explicit Good passes. These are the
+        /// rules of Vanaheimr COSE, so that the two agree about a path.
+        ///
+        /// Key rollover can leave several anchors with the same subject; each
+        /// is tried until one completes a valid path.
         /// </summary>
         /// <param name="TrustAnchors">The certificates the recipient trusts a priori.</param>
         /// <param name="ErrorResponse">The reason why the chain was rejected.</param>
         /// <param name="At">The point in time to validate at, now by default.</param>
+        /// <param name="RequiredExtendedKeyUsage">The extendedKeyUsage OID the end entity must name, and every issuer that restricts its usage must allow.</param>
+        /// <param name="RequiredCertificatePolicy">The policy OID the end entity and every intermediate must assert.</param>
+        /// <param name="CheckRevocation">A local, synchronous revocation check of every certificate but the anchor.</param>
         public Boolean Validate(IEnumerable<X509Certificate>      TrustAnchors,
                                 [NotNullWhen(false)] out String?  ErrorResponse,
-                                DateTimeOffset?                   At   = null)
+                                DateTimeOffset?                   At                          = null,
+                                String?                           RequiredExtendedKeyUsage    = null,
+                                String?                           RequiredCertificatePolicy   = null,
+                                COSERevocationCheck?              CheckRevocation             = null)
         {
 
             var anchors  = TrustAnchors.ToArray();
-            var at       = (At ?? DateTimeOffset.UtcNow).UtcDateTime;
+            var instant  = At ?? DateTimeOffset.UtcNow;
+            var at       = instant.UtcDateTime;
 
             if (anchors.Length == 0)
             {
@@ -317,32 +344,6 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
             #endregion
 
-            #region ...and the last one anchored
-
-            var last = certificates[^1];
-
-            if (!anchors.Any(anchor => anchor.GetEncoded().SequenceEqual(last.GetEncoded())))
-            {
-
-                var issuer = anchors.FirstOrDefault(anchor => anchor.SubjectDN.Equivalent(last.IssuerDN));
-
-                if (issuer is null)
-                {
-                    ErrorResponse = $"The certificate chain ends at '{last.SubjectDN}', which is neither a trust anchor nor issued by one!";
-                    return false;
-                }
-
-                if (!IsValidAt(issuer, at, out ErrorResponse) ||
-                    !MayIssue (issuer,     out ErrorResponse) ||
-                    !IsIssuedBy(last, issuer, out ErrorResponse))
-                {
-                    return false;
-                }
-
-            }
-
-            #endregion
-
             #region The end-entity certificate allowed to sign
 
             var keyUsage = EndEntity.GetKeyUsage();
@@ -357,8 +358,45 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
             #endregion
 
-            ErrorResponse = null;
-            return true;
+            #region ...the last one anchored, and the path's own constraints
+
+            var last = certificates[^1];
+
+            if (anchors.Any(anchor => anchor.GetEncoded().SequenceEqual(last.GetEncoded())))
+                return COSECertificatePath.Validate(certificates, instant, RequiredExtendedKeyUsage, RequiredCertificatePolicy, CheckRevocation, out ErrorResponse);
+
+            if (!COSECertificatePath.TryRead(last, out var lastNames, out ErrorResponse))
+                return false;
+
+            // A matching name is a candidate until the entire path checks out.
+            var failure = $"The certificate chain ends at '{last.SubjectDN}', which is neither a trust anchor nor issued by one!";
+
+            foreach (var issuer in anchors)
+            {
+
+                if (!COSECertificatePath.TryRead(issuer, out var issuerNames, out _) ||
+                    !lastNames.Issuer.IsEquivalentTo(issuerNames.Subject))
+                {
+                    continue;
+                }
+
+                if (!IsIssuedBy(last, issuer, out ErrorResponse) ||
+                    !IsValidAt (issuer, at,   out ErrorResponse) ||
+                    !MayIssue  (issuer,       out ErrorResponse) ||
+                    !COSECertificatePath.Validate([.. certificates, issuer], instant, RequiredExtendedKeyUsage, RequiredCertificatePolicy, CheckRevocation, out ErrorResponse))
+                {
+                    failure = ErrorResponse;
+                    continue;
+                }
+
+                return true;
+
+            }
+
+            ErrorResponse = failure;
+            return false;
+
+            #endregion
 
         }
 
@@ -394,7 +432,13 @@ namespace org.GraphDefined.Vanaheimr.Illias
                                           [NotNullWhen(false)] out String?  ErrorResponse)
         {
 
-            if (!Certificate.IssuerDN.Equivalent(Issuer.SubjectDN))
+            if (!COSECertificatePath.TryRead(Certificate, out var issued,    out ErrorResponse) ||
+                !COSECertificatePath.TryRead(Issuer,      out var issuing,   out ErrorResponse))
+            {
+                return false;
+            }
+
+            if (!issued.Issuer.IsEquivalentTo(issuing.Subject))
             {
                 ErrorResponse = $"The certificate '{Certificate.SubjectDN}' names the issuer '{Certificate.IssuerDN}', which is not the subject of '{Issuer.SubjectDN}'!";
                 return false;

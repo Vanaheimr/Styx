@@ -444,10 +444,38 @@ time, so an old record can be checked as of when it was made), the CA flag and
 `keyCertSign` on every issuer, `digitalSignature` on the end entity, and the
 `x5t` thumbprint against the certificate that actually travelled.
 
-What is **not**: revocation, name constraints, policies, path length limits.
-And the answer stops at *“this key belongs to that subject, attested by
-someone I trust”* — whether that subject may state what it states is the
-caller's question.
+The path also has to keep the constraints its certificates state, configured
+anchors included, by the same rules as Vanaheimr COSE:
+
+- **`pathLenConstraint`** on every issuer; a self-issued CA during a key
+  rollover does not count.
+- **Name constraints** (permitted and excluded subtrees of DNS names, mail
+  addresses, URI hosts, IP ranges and directory names) on everything a CA
+  issued below it.
+- **Extended key usage**: a certificate that restricts it passes only when the
+  caller names the purpose, `RequiredExtendedKeyUsage`. The end entity must
+  name it explicitly, an issuer that restricts its usage must allow it.
+- **Certificate policies**: a `RequiredCertificatePolicy` has to be asserted by
+  the end entity and every intermediate. `anyPolicy` and
+  `anyExtendedKeyUsage` are not accepted as a request.
+- **Critical extensions** this implementation cannot process refuse the path,
+  and so do policy mappings, policy constraints and `inhibitAnyPolicy`, which
+  would need a policy tree.
+- **Several anchors of one subject**, as a key rollover leaves them, are each
+  tried until one completes a valid path.
+
+Revocation is checked only through a local, synchronous callback,
+`CheckRevocation`, asked for every certificate but the anchor; only an
+explicit `COSERevocationStatus.Good` passes. And the answer stops at *“this
+key belongs to that subject, attested by someone I trust”* — whether that
+subject may state what it states is the caller's question.
+
+```csharp
+message.VerifyWithCertificateChain(trustAnchors, out var signer, out var errorResponse,
+                                   RequiredExtendedKeyUsage:  "1.3.6.1.5.5.7.3.3",
+                                   RequiredCertificatePolicy: "1.2.3.4",
+                                   CheckRevocation:           (certificate, issuer, at) => COSERevocationStatus.Good);
+```
 
 A single certificate travels as a bare byte string, two or more as an array,
 end-entity first; the trust anchor need not be included.
