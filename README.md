@@ -102,6 +102,10 @@ dotnet run --configuration Release --project StyxBenchmarks/StyxBenchmarks.cspro
 
 ### Documentation & Specifications
 
+- The [Metrological CBOR specification](https://github.com/OpenChargingTechnology/Whitepapers/tree/master/MetrologicalCBOR) defines tag 44252.
+  The [conformance suite](https://github.com/Vanaheimr/MCBORConformanceTests) compares Styx with [MetrologicalCBOR.TS](https://github.com/Vanaheimr/MetrologicalCBOR.TS)
+  and [MetrologicalCBOR.PY](https://github.com/Vanaheimr/MetrologicalCBOR.PY) for measurements and JSON, and with [COSE.TS](https://github.com/Vanaheimr/COSE.TS) for COSE and X.509.
+
 - The object identifiers under GraphDefined's Private Enterprise Number 60483 are recorded in the [OID registry](OID-Registry.md).
 - Security reporting instructions are in [SECURITY.md](SECURITY.md).
 
