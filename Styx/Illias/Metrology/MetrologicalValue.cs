@@ -359,7 +359,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
                 uncertainty = new MeasurementUncertainty(
                                   uncertaintyValue,
-                                  coverageFactor
+                                  JSON["coverageFactor"] is null ? null : coverageFactor
                               );
 
             }
@@ -1182,13 +1182,15 @@ namespace org.GraphDefined.Vanaheimr.Illias
                 return false;
             }
 
-            var coverageFactor = 1m;
+            Decimal? coverageFactor = null;
 
             if (Node.TryGetValue(CBORValue.FromUInt64(2), out var coverageFactorNode))
             {
 
-                if (!TryParseCBORNumber(coverageFactorNode, "coverage factor", out coverageFactor, out ErrorResponse))
+                if (!TryParseCBORNumber(coverageFactorNode, "coverage factor", out var factor, out ErrorResponse))
                     return false;
+
+                coverageFactor = factor;
 
                 if (coverageFactor <= 0)
                 {
@@ -1323,14 +1325,14 @@ namespace org.GraphDefined.Vanaheimr.Illias
         private static CBORValue ToCBORUncertainty(MeasurementUncertainty Uncertainty)
         {
 
-            if (Uncertainty.IsPlainStandardUncertainty)
+            if (Uncertainty.IsPlainStandardUncertainty && !Uncertainty.HasExplicitCoverageFactor)
                 return ToCBORNumber(Uncertainty.Value);
 
             var entries = new List<KeyValuePair<CBORValue, CBORValue>> {
                               new (CBORValue.FromUInt64(1), ToCBORNumber(Uncertainty.Value))
                           };
 
-            if (Uncertainty.CoverageFactor != 1)
+            if (Uncertainty.HasExplicitCoverageFactor)
                 entries.Add(new (CBORValue.FromUInt64(2), ToCBORNumber(Uncertainty.CoverageFactor)));
 
             if (Uncertainty.CoverageProbability.HasValue)
@@ -1778,7 +1780,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
             Uncertainty = new MeasurementUncertainty(
                               Magnitude,
-                              coverageFactor,
+                              coverageFactor == 1 ? null : coverageFactor,
                               coverageProbability,
                               distribution,
                               degreesOfFreedom

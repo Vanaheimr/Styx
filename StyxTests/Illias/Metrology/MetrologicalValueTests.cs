@@ -109,6 +109,26 @@ namespace org.GraphDefined.Vanaheimr.Illias.Tests
 
         #endregion
 
+        [TestCase("D9ACDC8405050001",                     false, 0)]
+        [TestCase("D9ACDC84050500A201010401",             false, 0)]
+        [TestCase("D9ACDC84050500A201010201",             true,  0)]
+        [TestCase("D9ACDC84050500A2010102C482200A",       true,  1)]
+        [TestCase("D9ACDC84050500A2010102C482211864",     true,  2)]
+        [TestCase("D9ACDC84050500A3010102C4822118640401", true,  2)]
+        public void Unity_preserves_presence_and_scale(String Hex, Boolean Explicit, Int32 Scale)
+        {
+            Assert.That(MetrologicalValue.TryParse(CBORValue.Parse(Convert.FromHexString(Hex)),
+                                                   out var reading, out var error), Is.True, error);
+            var u = reading.Uncertainty!.Value;
+            Assert.That(u.HasExplicitCoverageFactor, Is.EqualTo(Explicit));
+            Assert.That(u.CoverageFactor.Scale, Is.EqualTo(Scale));
+            Assert.That(CBORHexOf(reading), Is.EqualTo(Hex));
+            Assert.That(reading.ToString(), Does.Not.Contain("k="));
+            var implicitFactor = new MeasurementUncertainty(1, Distribution: u.Distribution);
+            Assert.That(u, Is.EqualTo(implicitFactor));
+            Assert.That(u.GetHashCode(), Is.EqualTo(implicitFactor.GetHashCode()));
+        }
+
         #region Wire_scale_is_preserved()
 
         [Test]

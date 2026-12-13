@@ -93,6 +93,12 @@ namespace org.GraphDefined.Vanaheimr.Illias
         public Decimal                  CoverageFactor         { get; }
 
         /// <summary>
+        /// Whether the factor was supplied, including explicit unity.
+        /// This records wire presence and does not affect numeric equality.
+        /// </summary>
+        public Boolean                  HasExplicitCoverageFactor { get; }
+
+        /// <summary>
         /// The optional coverage probability (level of confidence) as a
         /// fraction between 0 and 1, e.g. 0.95 for the customary 95 %.
         /// </summary>
@@ -160,6 +166,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
             this.Value                = Value;
             this.CoverageFactor       = CoverageFactor ?? 1;
+            this.HasExplicitCoverageFactor = CoverageFactor.HasValue;
             this.CoverageProbability  = CoverageProbability;
             this.Distribution         = Distribution   ?? UncertaintyDistribution.Unspecified;
             this.DegreesOfFreedom     = DegreesOfFreedom;
