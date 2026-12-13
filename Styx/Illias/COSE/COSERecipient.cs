@@ -172,8 +172,8 @@ namespace org.GraphDefined.Vanaheimr.Illias
                              IEnumerable<COSERecipient>?  Recipients   = null)
         {
 
-            if (!COSEHeaders.TryParseProtected(ProtectedHeaderBytes, out var protectedHeader, out var errorResponse))
-                throw new COSEException($"The protected header bucket is invalid: {errorResponse}");
+            if (!COSEHeaders.TryParseProtected(ProtectedHeaderBytes, out var protectedHeader, out var errorResponse, out var cause))
+                throw COSECodec.Failure($"The protected header bucket is invalid: {errorResponse}", cause);
 
             this.ProtectedHeaderBytes  = ProtectedHeaderBytes;
             this.ProtectedHeader       = protectedHeader;
@@ -663,8 +663,8 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
             Recipient = null;
 
-            if (!COSEParseLimits.TryInspect(CBOR, Limits, out ErrorResponse) ||
-                !TryParseAll([ CBOR ], Limits ?? COSEParseLimits.Default, out var recipients, out ErrorResponse))
+            if (!COSEParseLimits.TryInspect(CBOR, Limits, out ErrorResponse, out _) ||
+                !TryParseAll([ CBOR ], Limits ?? COSEParseLimits.Default, out var recipients, out ErrorResponse, out _))
             {
                 return false;
             }
@@ -687,12 +687,13 @@ namespace org.GraphDefined.Vanaheimr.Illias
         internal static Boolean TryParseAll(IReadOnlyList<CBORValue>                     CBOR,
                                             COSEParseLimits                              Limits,
                                             [NotNullWhen(true)]  out List<COSERecipient>?  Recipients,
-                                            [NotNullWhen(false)] out String?             ErrorResponse)
+                                            [NotNullWhen(false)] out String?             ErrorResponse,
+                                            out CBORException?                           Cause)
         {
 
             var count = 0L;
 
-            return TryParseLevel(CBOR, 1, Limits, ref count, out Recipients, out ErrorResponse);
+            return TryParseLevel(CBOR, 1, Limits, ref count, out Recipients, out ErrorResponse, out Cause);
 
         }
 
@@ -701,10 +702,12 @@ namespace org.GraphDefined.Vanaheimr.Illias
                                              COSEParseLimits                              Limits,
                                              ref Int64                                    Count,
                                              [NotNullWhen(true)]  out List<COSERecipient>?  Recipients,
-                                             [NotNullWhen(false)] out String?             ErrorResponse)
+                                             [NotNullWhen(false)] out String?             ErrorResponse,
+                                             out CBORException?                           Cause)
         {
 
             Recipients  = null;
+            Cause       = null;
             Count      += Level.Count;
 
             if (COSEParseLimits.Exceeded(Depth, Limits.MaxRecipientDepth, "recipient depth", out ErrorResponse) ||
@@ -718,7 +721,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
             foreach (var item in Level)
             {
 
-                if (!TryParseOne(item, Depth, Limits, ref Count, out var recipient, out ErrorResponse))
+                if (!TryParseOne(item, Depth, Limits, ref Count, out var recipient, out ErrorResponse, out Cause))
                     return false;
 
                 recipients.Add(recipient);
@@ -735,10 +738,12 @@ namespace org.GraphDefined.Vanaheimr.Illias
                                            COSEParseLimits                          Limits,
                                            ref Int64                                Count,
                                            [NotNullWhen(true)]  out COSERecipient?  Recipient,
-                                           [NotNullWhen(false)] out String?         ErrorResponse)
+                                           [NotNullWhen(false)] out String?         ErrorResponse,
+                                           out CBORException?                       Cause)
         {
 
             Recipient = null;
+            Cause     = null;
 
             if (CBOR.Kind != CBORValueKind.Array)
             {
@@ -783,7 +788,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
                     return false;
                 }
 
-                if (!TryParseLevel(items[3].AsArray(), Depth + 1, Limits, ref Count, out nested, out ErrorResponse))
+                if (!TryParseLevel(items[3].AsArray(), Depth + 1, Limits, ref Count, out nested, out ErrorResponse, out Cause))
                     return false;
 
             }
@@ -799,6 +804,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
             catch (Exception e)
             {
                 ErrorResponse = e.Message;
+                Cause         = COSECodec.CauseOf(e);
                 return false;
             }
 

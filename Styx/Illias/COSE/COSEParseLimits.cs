@@ -155,12 +155,14 @@ namespace org.GraphDefined.Vanaheimr.Illias
         internal static Boolean TryRead(ReadOnlySpan<Byte>                Data,
                                         COSEParseLimits?                  Limits,
                                         out CBORValue                     CBOR,
-                                        [NotNullWhen(false)] out String?  ErrorResponse)
+                                        [NotNullWhen(false)] out String?  ErrorResponse,
+                                        out CBORException?                Cause)
         {
 
             var limits = Limits ?? Default;
 
-            CBOR = CBORValue.Null;
+            CBOR  = CBORValue.Null;
+            Cause = null;
 
             if (Exceeded(Data.Length, limits.MaxMessageBytes, "message size", out ErrorResponse))
                 return false;
@@ -168,13 +170,14 @@ namespace org.GraphDefined.Vanaheimr.Illias
             // The reader counts nested containers rather than levels below
             // the root, so it is given one level more; the exact depth is
             // checked afterwards, as for a supplied value.
-            if (!CBORValue.TryParse(Data,
-                                    out CBOR,
-                                    out ErrorResponse,
-                                    new CBORReaderOptions {
-                                        MaxDepth = limits.MaxDepth + 1,
-                                        MaxItems = limits.MaxItems
-                                    }))
+            if (!COSECodec.TryDecode(Data,
+                                     new CBORReaderOptions {
+                                         MaxDepth = limits.MaxDepth + 1,
+                                         MaxItems = limits.MaxItems
+                                     },
+                                     out CBOR,
+                                     out ErrorResponse,
+                                     out Cause))
             {
                 return false;
             }
@@ -196,8 +199,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// </summary>
         internal static Boolean TryInspect(CBORValue                         CBOR,
                                            COSEParseLimits?                  Limits,
-                                           [NotNullWhen(false)] out String?  ErrorResponse)
+                                           [NotNullWhen(false)] out String?  ErrorResponse,
+                                           out CBORException?                Cause)
         {
+
+            Cause = null;
 
             var limits       = Limits ?? Default;
             var minimumBytes = 0L;
@@ -214,9 +220,10 @@ namespace org.GraphDefined.Vanaheimr.Illias
             {
                 encodedSize = CBOR.ToByteArray(new CBORWriterOptions { MaxDepth = limits.MaxDepth + 1 }).LongLength;
             }
-            catch (Exception e)
+            catch (CBORException e)
             {
                 ErrorResponse = e.Message;
+                Cause         = e;
                 return false;
             }
 

@@ -138,8 +138,8 @@ namespace org.GraphDefined.Vanaheimr.Illias
                         Boolean                     IsTagged   = true)
         {
 
-            if (!COSEHeaders.TryParseProtected(ProtectedHeaderBytes, out var protectedHeader, out var errorResponse))
-                throw new COSEException($"The protected header bucket of the message body is invalid: {errorResponse}");
+            if (!COSEHeaders.TryParseProtected(ProtectedHeaderBytes, out var protectedHeader, out var errorResponse, out var cause))
+                throw COSECodec.Failure($"The protected header bucket of the message body is invalid: {errorResponse}", cause);
 
             this.signatures            = Signatures.ToArray();
 
@@ -1153,10 +1153,13 @@ namespace org.GraphDefined.Vanaheimr.Illias
                                      COSEParseLimits? Limits = null)
         {
 
-            if (TryParse(CBOR, out var sign, out var errorResponse, Limits))
+            if (COSEParseLimits.TryInspect(CBOR, Limits, out var errorResponse, out var cause) &&
+                TryParseWithin(CBOR, Limits ?? COSEParseLimits.Default, out var sign, out errorResponse, out cause))
+            {
                 return sign;
+            }
 
-            throw new COSEException(errorResponse);
+            throw COSECodec.Failure(errorResponse, cause);
 
         }
 
@@ -1173,10 +1176,13 @@ namespace org.GraphDefined.Vanaheimr.Illias
                                      COSEParseLimits? Limits = null)
         {
 
-            if (TryParse(Data, out var sign, out var errorResponse, Limits))
+            if (COSEParseLimits.TryRead(Data, Limits, out var cbor, out var errorResponse, out var cause) &&
+                TryParseWithin(cbor, Limits ?? COSEParseLimits.Default, out var sign, out errorResponse, out cause))
+            {
                 return sign;
+            }
 
-            throw new COSEException(errorResponse);
+            throw COSECodec.Failure(errorResponse, cause);
 
         }
 
@@ -1197,13 +1203,13 @@ namespace org.GraphDefined.Vanaheimr.Illias
                                        COSEParseLimits?                    Limits   = null)
         {
 
-            if (!COSEParseLimits.TryRead(Data, Limits, out var cbor, out ErrorResponse))
+            if (!COSEParseLimits.TryRead(Data, Limits, out var cbor, out ErrorResponse, out _))
             {
                 Sign = null;
                 return false;
             }
 
-            return TryParseWithin(cbor, Limits ?? COSEParseLimits.Default, out Sign, out ErrorResponse);
+            return TryParseWithin(cbor, Limits ?? COSEParseLimits.Default, out Sign, out ErrorResponse, out _);
 
         }
 
@@ -1227,13 +1233,13 @@ namespace org.GraphDefined.Vanaheimr.Illias
                                        COSEParseLimits?                    Limits   = null)
         {
 
-            if (!COSEParseLimits.TryInspect(CBOR, Limits, out ErrorResponse))
+            if (!COSEParseLimits.TryInspect(CBOR, Limits, out ErrorResponse, out _))
             {
                 Sign = null;
                 return false;
             }
 
-            return TryParseWithin(CBOR, Limits ?? COSEParseLimits.Default, out Sign, out ErrorResponse);
+            return TryParseWithin(CBOR, Limits ?? COSEParseLimits.Default, out Sign, out ErrorResponse, out _);
 
         }
 
@@ -1244,8 +1250,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
         private static Boolean TryParseWithin(CBORValue                           CBOR,
                                               COSEParseLimits                     Limits,
                                               [NotNullWhen(true)]  out COSESign?  Sign,
-                                              [NotNullWhen(false)] out String?    ErrorResponse)
+                                              [NotNullWhen(false)] out String?    ErrorResponse,
+                                              out CBORException?                  Cause)
         {
+
+            Cause = null;
 
             Sign = null;
 
@@ -1312,7 +1321,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
             foreach (var item in items[3].AsArray())
             {
 
-                if (!COSESignature.TryParse(item, out var signature, out ErrorResponse))
+                if (!COSESignature.TryParse(item, out var signature, out ErrorResponse, out Cause))
                     return false;
 
                 signatures.Add(signature);
@@ -1337,6 +1346,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
             catch (Exception e)
             {
                 ErrorResponse = e.Message;
+                Cause         = COSECodec.CauseOf(e);
                 return false;
             }
 
@@ -1378,7 +1388,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// <param name="Options">Optional CBOR writer options.</param>
         public Byte[] ToByteArray(CBORWriterOptions? Options = null)
 
-            => ToCBOR().ToByteArray(Options);
+            => COSECodec.Encode(ToCBOR(), Options);
 
         #endregion
 

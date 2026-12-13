@@ -732,10 +732,13 @@ namespace org.GraphDefined.Vanaheimr.Illias
                                     COSEParseLimits? Limits = null)
         {
 
-            if (TryParse(CBOR, out var key, out var errorResponse, Limits))
+            if (COSEParseLimits.TryInspect(CBOR, Limits, out var errorResponse, out var cause) &&
+                TryParseWithin(CBOR, Limits ?? COSEParseLimits.Default, out var key, out errorResponse, out cause))
+            {
                 return key;
+            }
 
-            throw new COSEException(errorResponse);
+            throw COSECodec.Failure(errorResponse, cause);
 
         }
 
@@ -752,10 +755,13 @@ namespace org.GraphDefined.Vanaheimr.Illias
                                     COSEParseLimits? Limits = null)
         {
 
-            if (TryParse(Data, out var key, out var errorResponse, Limits))
+            if (COSEParseLimits.TryRead(Data, Limits, out var cbor, out var errorResponse, out var cause) &&
+                TryParseWithin(cbor, Limits ?? COSEParseLimits.Default, out var key, out errorResponse, out cause))
+            {
                 return key;
+            }
 
-            throw new COSEException(errorResponse);
+            throw COSECodec.Failure(errorResponse, cause);
 
         }
 
@@ -776,13 +782,13 @@ namespace org.GraphDefined.Vanaheimr.Illias
                                        COSEParseLimits?                   Limits   = null)
         {
 
-            if (!COSEParseLimits.TryRead(Data, Limits, out var cbor, out ErrorResponse))
+            if (!COSEParseLimits.TryRead(Data, Limits, out var cbor, out ErrorResponse, out _))
             {
                 Key = null;
                 return false;
             }
 
-            return TryParseWithin(cbor, Limits ?? COSEParseLimits.Default, out Key, out ErrorResponse);
+            return TryParseWithin(cbor, Limits ?? COSEParseLimits.Default, out Key, out ErrorResponse, out _);
 
         }
 
@@ -803,13 +809,13 @@ namespace org.GraphDefined.Vanaheimr.Illias
                                        COSEParseLimits?                   Limits   = null)
         {
 
-            if (!COSEParseLimits.TryInspect(CBOR, Limits, out ErrorResponse))
+            if (!COSEParseLimits.TryInspect(CBOR, Limits, out ErrorResponse, out _))
             {
                 Key = null;
                 return false;
             }
 
-            return TryParseWithin(CBOR, Limits ?? COSEParseLimits.Default, out Key, out ErrorResponse);
+            return TryParseWithin(CBOR, Limits ?? COSEParseLimits.Default, out Key, out ErrorResponse, out _);
 
         }
 
@@ -820,8 +826,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
         private static Boolean TryParseWithin(CBORValue                          CBOR,
                                               COSEParseLimits                    Limits,
                                               [NotNullWhen(true)]  out COSEKey?  Key,
-                                              [NotNullWhen(false)] out String?   ErrorResponse)
+                                              [NotNullWhen(false)] out String?   ErrorResponse,
+                                              out CBORException?                 Cause)
         {
+
+            Cause = null;
 
             Key = null;
 
@@ -1181,6 +1190,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
             catch (COSEException exception)
             {
                 ErrorResponse = exception.Message;
+                Cause         = COSECodec.CauseOf(exception);
                 return false;
             }
 
@@ -2147,7 +2157,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// <param name="Options">Optional CBOR writer options.</param>
         public Byte[] ToByteArray(CBORWriterOptions? Options = null)
 
-            => ToCBOR().ToByteArray(Options);
+            => COSECodec.Encode(ToCBOR(), Options);
 
         #endregion
 
@@ -2265,7 +2275,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
             }
 
-            return CBORValue.FromMap(parameters).ToByteArray(CBORWriterOptions.Canonical);
+            return COSECodec.Encode(CBORValue.FromMap(parameters), CBORWriterOptions.Canonical);
 
         }
 

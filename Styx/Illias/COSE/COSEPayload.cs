@@ -69,8 +69,16 @@ namespace org.GraphDefined.Vanaheimr.Illias
             // it strictly would refuse the only input it can help with.
             if (CBORValue.TryParse(Payload, out var cbor, out _))
             {
-                CanonicalPayload = cbor.ToByteArray(CBORWriterOptions.Canonical);
-                return true;
+                try
+                {
+                    CanonicalPayload = cbor.ToByteArray(CBORWriterOptions.Canonical);
+                    return true;
+                }
+                catch (CBORException)
+                {
+                    // Readable, but without a deterministic spelling: not
+                    // something this method can rewrite.
+                }
             }
 
             CanonicalPayload = null;

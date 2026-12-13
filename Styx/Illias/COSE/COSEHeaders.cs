@@ -302,7 +302,16 @@ namespace org.GraphDefined.Vanaheimr.Illias
         public static Boolean TryParseProtected(ReadOnlySpan<Byte>                     ProtectedBytes,
                                                 [NotNullWhen(true)]  out COSEHeaders?  Headers,
                                                 [NotNullWhen(false)] out String?       ErrorResponse)
+
+            => TryParseProtected(ProtectedBytes, out Headers, out ErrorResponse, out _);
+
+        internal static Boolean TryParseProtected(ReadOnlySpan<Byte>                     ProtectedBytes,
+                                                  [NotNullWhen(true)]  out COSEHeaders?  Headers,
+                                                  [NotNullWhen(false)] out String?       ErrorResponse,
+                                                  out CBORException?                     Cause)
         {
+
+            Cause = null;
 
             if (ProtectedBytes.Length == 0)
             {
@@ -311,13 +320,32 @@ namespace org.GraphDefined.Vanaheimr.Illias
                 return true;
             }
 
-            if (!CBORValue.TryParse(ProtectedBytes, out var cbor, out ErrorResponse))
+            if (!COSECodec.TryDecode(ProtectedBytes, null, out var cbor, out ErrorResponse, out Cause))
             {
                 Headers = null;
                 return false;
             }
 
             return TryParse(cbor, out Headers, out ErrorResponse);
+
+        }
+
+        #endregion
+
+        #region (static) ParseProtected(ProtectedBytes)
+
+        /// <summary>
+        /// Parse the serialized protected header bucket. A refusal of the
+        /// CBOR codec is the inner exception of the COSEException thrown.
+        /// </summary>
+        /// <param name="ProtectedBytes">The serialized protected header bucket.</param>
+        public static COSEHeaders ParseProtected(ReadOnlySpan<Byte> ProtectedBytes)
+        {
+
+            if (TryParseProtected(ProtectedBytes, out var headers, out var errorResponse, out var cause))
+                return headers;
+
+            throw COSECodec.Failure(errorResponse, cause);
 
         }
 
@@ -549,7 +577,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
             => IsEmpty
                    ? []
-                   : ToCBOR().ToByteArray();
+                   : COSECodec.Encode(ToCBOR());
 
         #endregion
 

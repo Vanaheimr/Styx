@@ -643,6 +643,20 @@ own length and the default depth. Payloads are opaque. Limits apply again
 when an embedded message is opened. Bound detached content and the number of
 application layers at the transport boundary.
 
+### One exception type
+
+A failed verification is a `false` with a reason. Malformed COSE input makes
+`TryParse` fail and makes `Parse` throw a `COSEException`. This now holds for
+`COSEMac0`, `COSEMac`, `COSEEncrypt0` and `COSEEncrypt` too, which now also have
+`Parse`. When the CBOR codec is the reason, the original `CBORException` is the
+`InnerException`. That is true for the message itself, a protected header
+bucket (`COSEHeaders.ParseProtected`), a nested signature or recipient, and
+for encoding a COSE structure the codec cannot write. A `COSEException`
+without an inner exception means the CBOR was readable but is not the COSE
+structure it claims to be. Only `CBORValue.Parse` and `ToByteArray` called
+directly still throw the codec's own exceptions. Vanaheimr COSE 0.17.0 does
+the same with its `CoseError` and the `CborError` as its `cause`.
+
 ## Five things that are easy to get wrong
 
 1. **The signature never covers the message.** It covers the `Sig_structure`

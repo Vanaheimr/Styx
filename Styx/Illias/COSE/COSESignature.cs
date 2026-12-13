@@ -112,8 +112,8 @@ namespace org.GraphDefined.Vanaheimr.Illias
                              Byte[]        Signature)
         {
 
-            if (!COSEHeaders.TryParseProtected(ProtectedHeaderBytes, out var protectedHeader, out var errorResponse))
-                throw new COSEException($"The protected header bucket of the signature is invalid: {errorResponse}");
+            if (!COSEHeaders.TryParseProtected(ProtectedHeaderBytes, out var protectedHeader, out var errorResponse, out var cause))
+                throw COSECodec.Failure($"The protected header bucket of the signature is invalid: {errorResponse}", cause);
 
             this.ProtectedHeaderBytes  = ProtectedHeaderBytes;
             this.ProtectedHeader       = protectedHeader;
@@ -134,10 +134,10 @@ namespace org.GraphDefined.Vanaheimr.Illias
         public static COSESignature Parse(CBORValue CBOR)
         {
 
-            if (TryParse(CBOR, out var signature, out var errorResponse))
+            if (TryParse(CBOR, out var signature, out var errorResponse, out var cause))
                 return signature;
 
-            throw new COSEException(errorResponse);
+            throw COSECodec.Failure(errorResponse, cause);
 
         }
 
@@ -152,12 +152,20 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// <param name="CBOR">A CBOR representation of a COSE_Signature.</param>
         /// <param name="Signature">The parsed signature.</param>
         /// <param name="ErrorResponse">An optional error response.</param>
-        public static Boolean TryParse(CBORValue                              CBOR,
+        public static Boolean TryParse(CBORValue                                CBOR,
                                        [NotNullWhen(true)]  out COSESignature?  Signature,
                                        [NotNullWhen(false)] out String?         ErrorResponse)
+
+            => TryParse(CBOR, out Signature, out ErrorResponse, out _);
+
+        internal static Boolean TryParse(CBORValue                                CBOR,
+                                         [NotNullWhen(true)]  out COSESignature?  Signature,
+                                         [NotNullWhen(false)] out String?         ErrorResponse,
+                                         out CBORException?                       Cause)
         {
 
             Signature = null;
+            Cause     = null;
 
             if (CBOR.Kind != CBORValueKind.Array)
             {
@@ -204,6 +212,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
             catch (Exception e)
             {
                 ErrorResponse = e.Message;
+                Cause         = COSECodec.CauseOf(e);
                 return false;
             }
 

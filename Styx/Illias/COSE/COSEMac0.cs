@@ -175,8 +175,8 @@ namespace org.GraphDefined.Vanaheimr.Illias
                         Boolean       IsTagged   = true)
         {
 
-            if (!COSEHeaders.TryParseProtected(ProtectedHeaderBytes, out var protectedHeader, out var errorResponse))
-                throw new COSEException($"The protected header bucket is invalid: {errorResponse}");
+            if (!COSEHeaders.TryParseProtected(ProtectedHeaderBytes, out var protectedHeader, out var errorResponse, out var cause))
+                throw COSECodec.Failure($"The protected header bucket is invalid: {errorResponse}", cause);
 
             this.ProtectedHeaderBytes  = ProtectedHeaderBytes;
             this.ProtectedHeader       = protectedHeader;
@@ -573,6 +573,54 @@ namespace org.GraphDefined.Vanaheimr.Illias
         #endregion
 
 
+        #region (static) Parse   (CBOR, Limits = null)
+
+        /// <summary>
+        /// Parse the given CBOR value as a COSE_Mac0 message. A refusal of the CBOR
+        /// codec is the inner exception of the COSEException thrown.
+        /// </summary>
+        /// <param name="CBOR">A CBOR representation of a COSE_Mac0 message.</param>
+        /// <param name="Limits">Optional parse limits, COSEParseLimits.Default when omitted.</param>
+        public static COSEMac0 Parse(CBORValue CBOR,
+                                     COSEParseLimits? Limits = null)
+        {
+
+            if (COSEParseLimits.TryInspect(CBOR, Limits, out var errorResponse, out var cause) &&
+                TryParseWithin(CBOR, Limits ?? COSEParseLimits.Default, out var mac0, out errorResponse, out cause))
+            {
+                return mac0;
+            }
+
+            throw COSECodec.Failure(errorResponse, cause);
+
+        }
+
+        #endregion
+
+        #region (static) Parse   (Data, Limits = null)
+
+        /// <summary>
+        /// Parse the given CBOR data as a COSE_Mac0 message. A refusal of the CBOR
+        /// codec is the inner exception of the COSEException thrown.
+        /// </summary>
+        /// <param name="Data">The encoded CBOR data of a COSE_Mac0 message.</param>
+        /// <param name="Limits">Optional parse limits, COSEParseLimits.Default when omitted.</param>
+        public static COSEMac0 Parse(ReadOnlySpan<Byte> Data,
+                                     COSEParseLimits? Limits = null)
+        {
+
+            if (COSEParseLimits.TryRead(Data, Limits, out var cbor, out var errorResponse, out var cause) &&
+                TryParseWithin(cbor, Limits ?? COSEParseLimits.Default, out var mac0, out errorResponse, out cause))
+            {
+                return mac0;
+            }
+
+            throw COSECodec.Failure(errorResponse, cause);
+
+        }
+
+        #endregion
+
         #region (static) TryParse(Data, out Mac0, out ErrorResponse)
 
         /// <summary>
@@ -588,13 +636,13 @@ namespace org.GraphDefined.Vanaheimr.Illias
                                        COSEParseLimits?                    Limits   = null)
         {
 
-            if (!COSEParseLimits.TryRead(Data, Limits, out var cbor, out ErrorResponse))
+            if (!COSEParseLimits.TryRead(Data, Limits, out var cbor, out ErrorResponse, out _))
             {
                 Mac0 = null;
                 return false;
             }
 
-            return TryParseWithin(cbor, Limits ?? COSEParseLimits.Default, out Mac0, out ErrorResponse);
+            return TryParseWithin(cbor, Limits ?? COSEParseLimits.Default, out Mac0, out ErrorResponse, out _);
 
         }
 
@@ -618,13 +666,13 @@ namespace org.GraphDefined.Vanaheimr.Illias
                                        COSEParseLimits?                    Limits   = null)
         {
 
-            if (!COSEParseLimits.TryInspect(CBOR, Limits, out ErrorResponse))
+            if (!COSEParseLimits.TryInspect(CBOR, Limits, out ErrorResponse, out _))
             {
                 Mac0 = null;
                 return false;
             }
 
-            return TryParseWithin(CBOR, Limits ?? COSEParseLimits.Default, out Mac0, out ErrorResponse);
+            return TryParseWithin(CBOR, Limits ?? COSEParseLimits.Default, out Mac0, out ErrorResponse, out _);
 
         }
 
@@ -635,8 +683,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
         private static Boolean TryParseWithin(CBORValue                           CBOR,
                                               COSEParseLimits                     Limits,
                                               [NotNullWhen(true)]  out COSEMac0?  Mac0,
-                                              [NotNullWhen(false)] out String?    ErrorResponse)
+                                              [NotNullWhen(false)] out String?    ErrorResponse,
+                                              out CBORException?                  Cause)
         {
+
+            Cause = null;
 
             Mac0 = null;
 
@@ -713,6 +764,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
             catch (Exception e)
             {
                 ErrorResponse = e.Message;
+                Cause         = COSECodec.CauseOf(e);
                 return false;
             }
 
@@ -754,7 +806,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// <param name="Options">Optional CBOR writer options.</param>
         public Byte[] ToByteArray(CBORWriterOptions? Options = null)
 
-            => ToCBOR().ToByteArray(Options);
+            => COSECodec.Encode(ToCBOR(), Options);
 
         #endregion
 
