@@ -17,6 +17,7 @@
 
 #region Usings
 
+using System.Text;
 using System.Text.Json;
 
 using Newtonsoft.Json.Linq;
@@ -127,6 +128,45 @@ namespace org.GraphDefined.Vanaheimr.Illias.Tests
 
             Assert.That(stream.Length,    Is.GreaterThan(1 << 20));
             Assert.That(stream.ToArray(), Is.EqualTo(CanonicalJSON.ToUTF8Bytes(json)));
+
+        }
+
+        #endregion
+
+        #region As_bytes_it_is_the_canonical_JSON_in_UTF8()
+
+        /// <summary>
+        /// ToUTF8Bytes() gives the UTF-8 bytes of Serialize(): for JSON of every kind, one after the other on one thread,
+        /// after a refused one, and for a JSON larger than the buffer a thread keeps.
+        /// </summary>
+        [Test]
+        public void As_bytes_it_is_the_canonical_JSON_in_UTF8()
+        {
+
+            var large   = new JArray(Enumerable.Range(0, 20_000).Select(index => new JObject(new JProperty("n", index), new JProperty("t", new String('x', 64)))));
+
+            var tokens  = new JToken[] {
+                              new JObject(new JProperty("z", 1), new JProperty("a", new JArray("ä", "€", "\uD834\uDD1E", 1.5, true, JValue.CreateNull()))),
+                              new JValue("lone \uD800 surrogate"),
+                              new JValue("lone \uDC00 low surrogate"),
+                              new JValue("\u2028 and \u0000 and \""),
+                              JValue.CreateNull(),
+                              new JArray(),
+                              large,
+                              new JObject(new JProperty("after", "the large one"))
+                          };
+
+            using (Assert.EnterMultipleScope())
+            {
+
+                foreach (var token in tokens)
+                    Assert.That(CanonicalJSON.ToUTF8Bytes(token), Is.EqualTo(Encoding.UTF8.GetBytes(CanonicalJSON.Serialize(token))), token.Type.ToString());
+
+                Assert.That(() => CanonicalJSON.ToUTF8Bytes(new JValue(Double.NaN)), Throws.Exception);
+
+                Assert.That(Encoding.UTF8.GetString(CanonicalJSON.ToUTF8Bytes(tokens[0])), Is.EqualTo(CanonicalJSON.Serialize(tokens[0])), "after a refused one");
+
+            }
 
         }
 

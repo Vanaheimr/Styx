@@ -19,6 +19,8 @@
 
 using System.Text;
 using System.Text.Json;
+using System.Text.Unicode;
+using System.Buffers;
 using System.Text.Json.Nodes;
 using System.Text.Encodings.Web;
 using System.Numerics;
@@ -56,18 +58,8 @@ namespace org.GraphDefined.Vanaheimr.Illias
         #region Serialize(Token)
 
         public static String Serialize(JToken Token)
-        {
 
-            using var stream = new MemoryStream();
-
-            using (var writer = new Utf8JsonWriter(stream, writerOptions))
-            {
-                WriteNewtonsoftToken(writer, Token);
-            }
-
-            return Encoding.UTF8.GetString(stream.ToArray());
-
-        }
+            => WithThreadWriter(Token, written => Encoding.UTF8.GetString(written));
 
         #endregion
 
@@ -155,9 +147,16 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
         #region ToUTF8Bytes(Token)
 
+        /// <summary>
+        /// The UTF-8 bytes of Serialize(Token), written once: not made a string and encoded again.
+        /// </summary>
+        /// <param name="Token">The JSON.</param>
         public static Byte[] ToUTF8Bytes(JToken Token)
 
-            => Encoding.UTF8.GetBytes(Serialize(Token));
+            // Serialize(Token) reads the bytes written as UTF-8: an ill-formed sequence would become U+FFFD there.
+            => WithThreadWriter(Token, written => Utf8.IsValid(written)
+                                                      ? written.ToArray()
+                                                      : Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(written)));
 
         #endregion
 
@@ -182,6 +181,68 @@ namespace org.GraphDefined.Vanaheimr.Illias
         public static Byte[] ToUTF8Bytes(JsonNode? JSONNode)
 
             => Encoding.UTF8.GetBytes(Serialize(JSONNode));
+
+        #endregion
+
+
+        #region (private) WithThreadWriter(Token, Result)
+
+        private delegate T WrittenBytes<T>(ReadOnlySpan<Byte> Written);
+
+        /// <summary>
+        /// The buffer and the writer of this thread, kept between calls, taken while one writes: a call while another one
+        /// writes makes its own. A buffer which grew above KeptBufferSize is not kept.
+        /// </summary>
+        [ThreadStatic] private static ArrayBufferWriter<Byte>?  threadBuffer;
+        [ThreadStatic] private static Utf8JsonWriter?           threadWriter;
+
+        private const Int32 KeptBufferSize = 1 << 20;
+
+        /// <summary>
+        /// Write the canonical JSON of the given token into the buffer of this thread, and make the result of what is
+        /// written: many small JSONs, e.g. the leaves whose ETags are calculated, are written without a stream, an array
+        /// growing for each of them and a string between.
+        /// </summary>
+        private static T WithThreadWriter<T>(JToken           Token,
+                                             WrittenBytes<T>  Result)
+        {
+
+            var buffer    = threadBuffer ?? new ArrayBufferWriter<Byte>(4096);
+            var writer    = threadWriter;
+
+            threadBuffer  = null;
+            threadWriter  = null;
+
+            if (writer is null)
+                writer = new Utf8JsonWriter(buffer, writerOptions);
+            else
+                writer.Reset(buffer);
+
+            try
+            {
+
+                WriteNewtonsoftToken(writer, Token);
+
+                writer.Flush();
+
+                return Result(buffer.WrittenSpan);
+
+            }
+            finally
+            {
+
+                if (buffer.Capacity <= KeptBufferSize)
+                {
+                    buffer.ResetWrittenCount();
+                    threadBuffer = buffer;
+                    threadWriter = writer;
+                }
+                else
+                    writer.Dispose();
+
+            }
+
+        }
 
         #endregion
 
