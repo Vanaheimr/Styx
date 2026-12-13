@@ -581,18 +581,20 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// <param name="Data">The encoded CBOR data of a COSE_Mac0 message.</param>
         /// <param name="Mac0">The parsed COSE_Mac0 message.</param>
         /// <param name="ErrorResponse">An optional error response.</param>
+        /// <param name="Limits">Optional parse limits, COSEParseLimits.Default when omitted.</param>
         public static Boolean TryParse(ReadOnlySpan<Byte>                  Data,
                                        [NotNullWhen(true)]  out COSEMac0?  Mac0,
-                                       [NotNullWhen(false)] out String?    ErrorResponse)
+                                       [NotNullWhen(false)] out String?    ErrorResponse,
+                                       COSEParseLimits?                    Limits   = null)
         {
 
-            if (!CBORValue.TryParse(Data, out var cbor, out ErrorResponse))
+            if (!COSEParseLimits.TryRead(Data, Limits, out var cbor, out ErrorResponse))
             {
                 Mac0 = null;
                 return false;
             }
 
-            return TryParse(cbor, out Mac0, out ErrorResponse);
+            return TryParseWithin(cbor, Limits ?? COSEParseLimits.Default, out Mac0, out ErrorResponse);
 
         }
 
@@ -609,9 +611,31 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// <param name="CBOR">A CBOR representation of a COSE_Mac0 message.</param>
         /// <param name="Mac0">The parsed COSE_Mac0 message.</param>
         /// <param name="ErrorResponse">An optional error response.</param>
+        /// <param name="Limits">Optional parse limits, COSEParseLimits.Default when omitted.</param>
         public static Boolean TryParse(CBORValue                           CBOR,
                                        [NotNullWhen(true)]  out COSEMac0?  Mac0,
-                                       [NotNullWhen(false)] out String?    ErrorResponse)
+                                       [NotNullWhen(false)] out String?    ErrorResponse,
+                                       COSEParseLimits?                    Limits   = null)
+        {
+
+            if (!COSEParseLimits.TryInspect(CBOR, Limits, out ErrorResponse))
+            {
+                Mac0 = null;
+                return false;
+            }
+
+            return TryParseWithin(CBOR, Limits ?? COSEParseLimits.Default, out Mac0, out ErrorResponse);
+
+        }
+
+        #endregion
+
+        #region (private static) TryParseWithin(CBOR, Limits, out Mac0, out ErrorResponse)
+
+        private static Boolean TryParseWithin(CBORValue                           CBOR,
+                                              COSEParseLimits                     Limits,
+                                              [NotNullWhen(true)]  out COSEMac0?  Mac0,
+                                              [NotNullWhen(false)] out String?    ErrorResponse)
         {
 
             Mac0 = null;

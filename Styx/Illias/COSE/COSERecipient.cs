@@ -646,7 +646,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
         #endregion
 
 
-        #region (static) TryParse(CBOR, out Recipient, out ErrorResponse)
+        #region (static) TryParse(CBOR, out Recipient, out ErrorResponse, Limits = null)
 
         /// <summary>
         /// Try to parse the given CBOR value as a COSE_recipient.
@@ -654,9 +654,88 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// <param name="CBOR">A CBOR representation of a COSE recipient.</param>
         /// <param name="Recipient">The parsed COSE recipient.</param>
         /// <param name="ErrorResponse">An optional error response.</param>
-        public static Boolean TryParse(CBORValue                            CBOR,
+        /// <param name="Limits">Optional parse limits, COSEParseLimits.Default when omitted.</param>
+        public static Boolean TryParse(CBORValue                                CBOR,
                                        [NotNullWhen(true)]  out COSERecipient?  Recipient,
-                                       [NotNullWhen(false)] out String?         ErrorResponse)
+                                       [NotNullWhen(false)] out String?         ErrorResponse,
+                                       COSEParseLimits?                         Limits   = null)
+        {
+
+            Recipient = null;
+
+            if (!COSEParseLimits.TryInspect(CBOR, Limits, out ErrorResponse) ||
+                !TryParseAll([ CBOR ], Limits ?? COSEParseLimits.Default, out var recipients, out ErrorResponse))
+            {
+                return false;
+            }
+
+            Recipient = recipients[0];
+            return true;
+
+        }
+
+        #endregion
+
+        #region (internal static) TryParseAll(CBOR, Limits, out Recipients, out ErrorResponse)
+
+        /// <summary>
+        /// Parse the recipients of a message, or of a standalone recipient,
+        /// with a single budget for all branches: every level counts
+        /// towards the recipient count before any of its recipients is
+        /// parsed, and the roots are level one.
+        /// </summary>
+        internal static Boolean TryParseAll(IReadOnlyList<CBORValue>                     CBOR,
+                                            COSEParseLimits                              Limits,
+                                            [NotNullWhen(true)]  out List<COSERecipient>?  Recipients,
+                                            [NotNullWhen(false)] out String?             ErrorResponse)
+        {
+
+            var count = 0L;
+
+            return TryParseLevel(CBOR, 1, Limits, ref count, out Recipients, out ErrorResponse);
+
+        }
+
+        private static Boolean TryParseLevel(IReadOnlyList<CBORValue>                     Level,
+                                             Int32                                        Depth,
+                                             COSEParseLimits                              Limits,
+                                             ref Int64                                    Count,
+                                             [NotNullWhen(true)]  out List<COSERecipient>?  Recipients,
+                                             [NotNullWhen(false)] out String?             ErrorResponse)
+        {
+
+            Recipients  = null;
+            Count      += Level.Count;
+
+            if (COSEParseLimits.Exceeded(Depth, Limits.MaxRecipientDepth, "recipient depth", out ErrorResponse) ||
+                COSEParseLimits.Exceeded(Count, Limits.MaxRecipients,     "recipient count", out ErrorResponse))
+            {
+                return false;
+            }
+
+            var recipients = new List<COSERecipient>(Level.Count);
+
+            foreach (var item in Level)
+            {
+
+                if (!TryParseOne(item, Depth, Limits, ref Count, out var recipient, out ErrorResponse))
+                    return false;
+
+                recipients.Add(recipient);
+
+            }
+
+            Recipients = recipients;
+            return true;
+
+        }
+
+        private static Boolean TryParseOne(CBORValue                                CBOR,
+                                           Int32                                    Depth,
+                                           COSEParseLimits                          Limits,
+                                           ref Int64                                Count,
+                                           [NotNullWhen(true)]  out COSERecipient?  Recipient,
+                                           [NotNullWhen(false)] out String?         ErrorResponse)
         {
 
             Recipient = null;
@@ -693,7 +772,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
                 return false;
             }
 
-            var nested = new List<COSERecipient>();
+            List<COSERecipient>? nested = [];
 
             if (CBOR.Count == 4)
             {
@@ -704,15 +783,8 @@ namespace org.GraphDefined.Vanaheimr.Illias
                     return false;
                 }
 
-                foreach (var item in items[3].AsArray())
-                {
-
-                    if (!TryParse(item, out var one, out ErrorResponse))
-                        return false;
-
-                    nested.Add(one);
-
-                }
+                if (!TryParseLevel(items[3].AsArray(), Depth + 1, Limits, ref Count, out nested, out ErrorResponse))
+                    return false;
 
             }
 

@@ -100,6 +100,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
         private           Int32               rootItems;
         private           Int32               rootPendingTags;
         private           Int32               totalPendingTags;
+        private           Int64               itemCount;
 
         #endregion
 
@@ -1396,6 +1397,9 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
         private void OnItemBegin()
         {
+
+            if (++itemCount > options.MaxItems)
+                throw new CBORException($"More than {options.MaxItems} CBOR data items at position {position}!");
 
             if (frameCount > 0)
             {

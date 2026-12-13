@@ -312,18 +312,20 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// <param name="Data">The encoded CBOR data of a COSE_Encrypt message.</param>
         /// <param name="Encrypt">The parsed COSE_Encrypt message.</param>
         /// <param name="ErrorResponse">An optional error response.</param>
+        /// <param name="Limits">Optional parse limits, COSEParseLimits.Default when omitted.</param>
         public static Boolean TryParse(ReadOnlySpan<Byte>                     Data,
                                        [NotNullWhen(true)]  out COSEEncrypt?  Encrypt,
-                                       [NotNullWhen(false)] out String?       ErrorResponse)
+                                       [NotNullWhen(false)] out String?       ErrorResponse,
+                                       COSEParseLimits?                       Limits   = null)
         {
 
-            if (!CBORValue.TryParse(Data, out var cbor, out ErrorResponse))
+            if (!COSEParseLimits.TryRead(Data, Limits, out var cbor, out ErrorResponse))
             {
                 Encrypt = null;
                 return false;
             }
 
-            return TryParse(cbor, out Encrypt, out ErrorResponse);
+            return TryParseWithin(cbor, Limits ?? COSEParseLimits.Default, out Encrypt, out ErrorResponse);
 
         }
 
@@ -333,9 +335,31 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// <param name="CBOR">A CBOR representation of a COSE_Encrypt message.</param>
         /// <param name="Encrypt">The parsed COSE_Encrypt message.</param>
         /// <param name="ErrorResponse">An optional error response.</param>
+        /// <param name="Limits">Optional parse limits, COSEParseLimits.Default when omitted.</param>
         public static Boolean TryParse(CBORValue                              CBOR,
                                        [NotNullWhen(true)]  out COSEEncrypt?  Encrypt,
-                                       [NotNullWhen(false)] out String?       ErrorResponse)
+                                       [NotNullWhen(false)] out String?       ErrorResponse,
+                                       COSEParseLimits?                       Limits   = null)
+        {
+
+            if (!COSEParseLimits.TryInspect(CBOR, Limits, out ErrorResponse))
+            {
+                Encrypt = null;
+                return false;
+            }
+
+            return TryParseWithin(CBOR, Limits ?? COSEParseLimits.Default, out Encrypt, out ErrorResponse);
+
+        }
+
+        #endregion
+
+        #region (private static) TryParseWithin(CBOR, Limits, out Encrypt, out ErrorResponse)
+
+        private static Boolean TryParseWithin(CBORValue                              CBOR,
+                                              COSEParseLimits                        Limits,
+                                              [NotNullWhen(true)]  out COSEEncrypt?  Encrypt,
+                                              [NotNullWhen(false)] out String?       ErrorResponse)
         {
 
             Encrypt = null;
@@ -395,17 +419,8 @@ namespace org.GraphDefined.Vanaheimr.Illias
                 return false;
             }
 
-            var recipients = new List<COSERecipient>();
-
-            foreach (var item in items[3].AsArray())
-            {
-
-                if (!COSERecipient.TryParse(item, out var recipient, out ErrorResponse))
-                    return false;
-
-                recipients.Add(recipient);
-
-            }
+            if (!COSERecipient.TryParseAll(items[3].AsArray(), Limits, out var recipients, out ErrorResponse))
+                return false;
 
             try
             {

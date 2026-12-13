@@ -579,6 +579,35 @@ countersignature still verifies. That is a test too, against the COSE working
 group's own examples `countersign/signed1-01` and `signed1-02`. Nothing here
 writes one. `AddCountersignature` writes version 2.
 
+## Resource limits
+
+Every message and key parser — `COSESign1`, `COSESign`, `COSEMac0`,
+`COSEMac`, `COSEEncrypt0`, `COSEEncrypt`, `COSEKey` and a standalone
+`COSERecipient` — takes an optional `COSEParseLimits` as its last argument.
+Without it, `COSEParseLimits.Default` applies. These are the defaults of
+Vanaheimr COSE 0.17.0 (`DEFAULT_COSE_LIMITS`), and an application can tighten
+them per call:
+
+| Property | Default | Scope |
+| --- | ---: | --- |
+| `MaxMessageBytes` | 32 MiB | Whole input before decoding, or the encoded size of a supplied `CBORValue` |
+| `MaxDepth` | 64 | CBOR nesting depth, with the root at zero. The hard ceiling is 64 |
+| `MaxItems` | 65,536 | Data items of the outer CBOR tree: every tag, map key and value, array element and the root |
+| `MaxSignatures` | 64 | Signatures of a COSE_Sign, or the COSE_Sign1 signature plus its countersignatures under labels 7 and 11 |
+| `MaxRecipients` | 128 | Total across all branches of a COSE_Encrypt, COSE_Mac or standalone recipient |
+| `MaxRecipientDepth` | 8 | Recipient levels, with the outermost as level one |
+
+The size is checked before a byte is decoded. Items and depth are checked
+while decoding (`CBORReaderOptions.MaxItems`). The signature and recipient
+counts are checked before a single signature or recipient is parsed. A supplied
+`CBORValue` is walked first, so a deeply nested value is refused before it is
+copied or re-encoded. An exceeded limit makes `TryParse` fail and `Parse`
+throw a `COSEException`. A negative limit, or a depth above 64, cannot be
+constructed. A protected header byte string is decoded on its own, within its
+own length and the default depth. Payloads are opaque. Limits apply again
+when an embedded message is opened. Bound detached content and the number of
+application layers at the transport boundary.
+
 ## Five things that are easy to get wrong
 
 1. **The signature never covers the message.** It covers the `Sig_structure`

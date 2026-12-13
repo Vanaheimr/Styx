@@ -529,18 +529,20 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// <param name="Data">The encoded CBOR data of a COSE_Encrypt0 message.</param>
         /// <param name="Encrypt0">The parsed COSE_Encrypt0 message.</param>
         /// <param name="ErrorResponse">An optional error response.</param>
+        /// <param name="Limits">Optional parse limits, COSEParseLimits.Default when omitted.</param>
         public static Boolean TryParse(ReadOnlySpan<Byte>                      Data,
                                        [NotNullWhen(true)]  out COSEEncrypt0?  Encrypt0,
-                                       [NotNullWhen(false)] out String?        ErrorResponse)
+                                       [NotNullWhen(false)] out String?        ErrorResponse,
+                                       COSEParseLimits?                        Limits   = null)
         {
 
-            if (!CBORValue.TryParse(Data, out var cbor, out ErrorResponse))
+            if (!COSEParseLimits.TryRead(Data, Limits, out var cbor, out ErrorResponse))
             {
                 Encrypt0 = null;
                 return false;
             }
 
-            return TryParse(cbor, out Encrypt0, out ErrorResponse);
+            return TryParseWithin(cbor, Limits ?? COSEParseLimits.Default, out Encrypt0, out ErrorResponse);
 
         }
 
@@ -550,9 +552,31 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// <param name="CBOR">A CBOR representation of a COSE_Encrypt0 message.</param>
         /// <param name="Encrypt0">The parsed COSE_Encrypt0 message.</param>
         /// <param name="ErrorResponse">An optional error response.</param>
+        /// <param name="Limits">Optional parse limits, COSEParseLimits.Default when omitted.</param>
         public static Boolean TryParse(CBORValue                               CBOR,
                                        [NotNullWhen(true)]  out COSEEncrypt0?  Encrypt0,
-                                       [NotNullWhen(false)] out String?        ErrorResponse)
+                                       [NotNullWhen(false)] out String?        ErrorResponse,
+                                       COSEParseLimits?                        Limits   = null)
+        {
+
+            if (!COSEParseLimits.TryInspect(CBOR, Limits, out ErrorResponse))
+            {
+                Encrypt0 = null;
+                return false;
+            }
+
+            return TryParseWithin(CBOR, Limits ?? COSEParseLimits.Default, out Encrypt0, out ErrorResponse);
+
+        }
+
+        #endregion
+
+        #region (private static) TryParseWithin(CBOR, Limits, out Encrypt0, out ErrorResponse)
+
+        private static Boolean TryParseWithin(CBORValue                               CBOR,
+                                              COSEParseLimits                         Limits,
+                                              [NotNullWhen(true)]  out COSEEncrypt0?  Encrypt0,
+                                              [NotNullWhen(false)] out String?        ErrorResponse)
         {
 
             Encrypt0 = null;

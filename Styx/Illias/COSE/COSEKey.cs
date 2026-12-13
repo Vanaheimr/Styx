@@ -727,10 +727,12 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// Parse the given CBOR map as a COSE key.
         /// </summary>
         /// <param name="CBOR">A CBOR representation of a COSE key.</param>
-        public static COSEKey Parse(CBORValue CBOR)
+        /// <param name="Limits">Optional parse limits, COSEParseLimits.Default when omitted.</param>
+        public static COSEKey Parse(CBORValue CBOR,
+                                    COSEParseLimits? Limits = null)
         {
 
-            if (TryParse(CBOR, out var key, out var errorResponse))
+            if (TryParse(CBOR, out var key, out var errorResponse, Limits))
                 return key;
 
             throw new COSEException(errorResponse);
@@ -745,10 +747,12 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// Parse the given CBOR data as a COSE key.
         /// </summary>
         /// <param name="Data">The encoded CBOR data of a COSE key.</param>
-        public static COSEKey Parse(ReadOnlySpan<Byte> Data)
+        /// <param name="Limits">Optional parse limits, COSEParseLimits.Default when omitted.</param>
+        public static COSEKey Parse(ReadOnlySpan<Byte> Data,
+                                    COSEParseLimits? Limits = null)
         {
 
-            if (TryParse(Data, out var key, out var errorResponse))
+            if (TryParse(Data, out var key, out var errorResponse, Limits))
                 return key;
 
             throw new COSEException(errorResponse);
@@ -765,18 +769,20 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// <param name="Data">The encoded CBOR data of a COSE key.</param>
         /// <param name="Key">The parsed COSE key.</param>
         /// <param name="ErrorResponse">An optional error response.</param>
+        /// <param name="Limits">Optional parse limits, COSEParseLimits.Default when omitted.</param>
         public static Boolean TryParse(ReadOnlySpan<Byte>                 Data,
                                        [NotNullWhen(true)]  out COSEKey?  Key,
-                                       [NotNullWhen(false)] out String?   ErrorResponse)
+                                       [NotNullWhen(false)] out String?   ErrorResponse,
+                                       COSEParseLimits?                   Limits   = null)
         {
 
-            if (!CBORValue.TryParse(Data, out var cbor, out ErrorResponse))
+            if (!COSEParseLimits.TryRead(Data, Limits, out var cbor, out ErrorResponse))
             {
                 Key = null;
                 return false;
             }
 
-            return TryParse(cbor, out Key, out ErrorResponse);
+            return TryParseWithin(cbor, Limits ?? COSEParseLimits.Default, out Key, out ErrorResponse);
 
         }
 
@@ -790,9 +796,31 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// <param name="CBOR">A CBOR representation of a COSE key.</param>
         /// <param name="Key">The parsed COSE key.</param>
         /// <param name="ErrorResponse">An optional error response.</param>
+        /// <param name="Limits">Optional parse limits, COSEParseLimits.Default when omitted.</param>
         public static Boolean TryParse(CBORValue                          CBOR,
                                        [NotNullWhen(true)]  out COSEKey?  Key,
-                                       [NotNullWhen(false)] out String?   ErrorResponse)
+                                       [NotNullWhen(false)] out String?   ErrorResponse,
+                                       COSEParseLimits?                   Limits   = null)
+        {
+
+            if (!COSEParseLimits.TryInspect(CBOR, Limits, out ErrorResponse))
+            {
+                Key = null;
+                return false;
+            }
+
+            return TryParseWithin(CBOR, Limits ?? COSEParseLimits.Default, out Key, out ErrorResponse);
+
+        }
+
+        #endregion
+
+        #region (private static) TryParseWithin(CBOR, Limits, out Key, out ErrorResponse)
+
+        private static Boolean TryParseWithin(CBORValue                          CBOR,
+                                              COSEParseLimits                    Limits,
+                                              [NotNullWhen(true)]  out COSEKey?  Key,
+                                              [NotNullWhen(false)] out String?   ErrorResponse)
         {
 
             Key = null;

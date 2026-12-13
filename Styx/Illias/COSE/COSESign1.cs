@@ -1365,10 +1365,12 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// Parse the given CBOR value as a COSE_Sign1 message.
         /// </summary>
         /// <param name="CBOR">A CBOR representation of a COSE_Sign1 message.</param>
-        public static COSESign1 Parse(CBORValue CBOR)
+        /// <param name="Limits">Optional parse limits, COSEParseLimits.Default when omitted.</param>
+        public static COSESign1 Parse(CBORValue CBOR,
+                                      COSEParseLimits? Limits = null)
         {
 
-            if (TryParse(CBOR, out var sign1, out var errorResponse))
+            if (TryParse(CBOR, out var sign1, out var errorResponse, Limits))
                 return sign1;
 
             throw new COSEException(errorResponse);
@@ -1383,10 +1385,12 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// Parse the given CBOR data as a COSE_Sign1 message.
         /// </summary>
         /// <param name="Data">The encoded CBOR data of a COSE_Sign1 message.</param>
-        public static COSESign1 Parse(ReadOnlySpan<Byte> Data)
+        /// <param name="Limits">Optional parse limits, COSEParseLimits.Default when omitted.</param>
+        public static COSESign1 Parse(ReadOnlySpan<Byte> Data,
+                                      COSEParseLimits? Limits = null)
         {
 
-            if (TryParse(Data, out var sign1, out var errorResponse))
+            if (TryParse(Data, out var sign1, out var errorResponse, Limits))
                 return sign1;
 
             throw new COSEException(errorResponse);
@@ -1403,18 +1407,20 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// <param name="Data">The encoded CBOR data of a COSE_Sign1 message.</param>
         /// <param name="Sign1">The parsed COSE_Sign1 message.</param>
         /// <param name="ErrorResponse">An optional error response.</param>
+        /// <param name="Limits">Optional parse limits, COSEParseLimits.Default when omitted.</param>
         public static Boolean TryParse(ReadOnlySpan<Byte>                   Data,
                                        [NotNullWhen(true)]  out COSESign1?  Sign1,
-                                       [NotNullWhen(false)] out String?     ErrorResponse)
+                                       [NotNullWhen(false)] out String?     ErrorResponse,
+                                       COSEParseLimits?                     Limits   = null)
         {
 
-            if (!CBORValue.TryParse(Data, out var cbor, out ErrorResponse))
+            if (!COSEParseLimits.TryRead(Data, Limits, out var cbor, out ErrorResponse))
             {
                 Sign1 = null;
                 return false;
             }
 
-            return TryParse(cbor, out Sign1, out ErrorResponse);
+            return TryParseWithin(cbor, Limits ?? COSEParseLimits.Default, out Sign1, out ErrorResponse);
 
         }
 
@@ -1431,9 +1437,31 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// <param name="CBOR">A CBOR representation of a COSE_Sign1 message.</param>
         /// <param name="Sign1">The parsed COSE_Sign1 message.</param>
         /// <param name="ErrorResponse">An optional error response.</param>
+        /// <param name="Limits">Optional parse limits, COSEParseLimits.Default when omitted.</param>
         public static Boolean TryParse(CBORValue                            CBOR,
                                        [NotNullWhen(true)]  out COSESign1?  Sign1,
-                                       [NotNullWhen(false)] out String?     ErrorResponse)
+                                       [NotNullWhen(false)] out String?     ErrorResponse,
+                                       COSEParseLimits?                     Limits   = null)
+        {
+
+            if (!COSEParseLimits.TryInspect(CBOR, Limits, out ErrorResponse))
+            {
+                Sign1 = null;
+                return false;
+            }
+
+            return TryParseWithin(CBOR, Limits ?? COSEParseLimits.Default, out Sign1, out ErrorResponse);
+
+        }
+
+        #endregion
+
+        #region (private static) TryParseWithin(CBOR, Limits, out Sign1, out ErrorResponse)
+
+        private static Boolean TryParseWithin(CBORValue                            CBOR,
+                                              COSEParseLimits                      Limits,
+                                              [NotNullWhen(true)]  out COSESign1?  Sign1,
+                                              [NotNullWhen(false)] out String?     ErrorResponse)
         {
 
             Sign1 = null;
@@ -1492,6 +1520,21 @@ namespace org.GraphDefined.Vanaheimr.Illias
                 ErrorResponse = "The signature of a COSE_Sign1 message must be a byte string!";
                 return false;
             }
+
+            // The signature itself, and every countersignature under the
+            // labels 7 and 11: one, or an array of them.
+            var signatureCount = 1L;
+
+            foreach (var label in new[] { COSEHeaderLabel.CounterSignature, COSEHeaderLabel.CounterSignatureV2 })
+            {
+                if (unprotectedHeader.TryGet(label, out var counter))
+                    signatureCount += counter.Kind == CBORValueKind.Array && counter.Count > 0 && counter.AsArray()[0].Kind == CBORValueKind.Array
+                                          ? counter.Count
+                                          : 1;
+            }
+
+            if (COSEParseLimits.Exceeded(signatureCount, Limits.MaxSignatures, "signature count", out ErrorResponse))
+                return false;
 
             try
             {

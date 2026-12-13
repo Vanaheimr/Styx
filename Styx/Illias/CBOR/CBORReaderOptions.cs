@@ -54,6 +54,14 @@ namespace org.GraphDefined.Vanaheimr.Illias
         public Int32                    MaxDepth               { get; init; } = 64;
 
         /// <summary>
+        /// The maximum number of data items read, counting every tag, map
+        /// key and value, array element and the root, so that a small input
+        /// cannot unfold into an unbounded number of values.
+        /// Default: unlimited.
+        /// </summary>
+        public Int64                    MaxItems               { get; init; } = Int64.MaxValue;
+
+        /// <summary>
         /// How duplicate CBOR map keys are handled when a map is materialized.
         /// Default: Error.
         /// </summary>

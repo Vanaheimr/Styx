@@ -14,7 +14,8 @@ dependencies, plus a CBOR extension for **metrological values**.
   ordering of map keys and the rejection of duplicate keys.
 - **`CBORReader`** — a zero-copy `ref struct` decoder over `ReadOnlySpan<Byte>`:
   Never allocates memory based on claimed lengths, guards against depth bombs
-  (`MaxDepth`, tags included), validates UTF-8 per chunk (RFC 8949 §3.2.3)
+  (`MaxDepth`, tags included) and optionally against item floods (`MaxItems`,
+  every tag, map key and value counted), validates UTF-8 per chunk (RFC 8949 §3.2.3)
   and optionally verifies deterministic encoding on-the-fly.
 - **`CBORValue`** — a memory-efficient document model (tagged union struct,
   no allocations for scalars) with arbitrary map key types, tag support,
