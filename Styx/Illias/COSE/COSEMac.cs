@@ -86,7 +86,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// The serialized protected header bucket, exactly as authenticated
         /// and as received.
         /// </summary>
-        public Byte[]                        ProtectedHeaderBytes    { get; }
+        public Byte[]                        ProtectedHeaderBytes
+
+            => COSEOwnership.CopyBytes(protectedHeaderBytes);
+
+        private readonly Byte[] protectedHeaderBytes;
 
         /// <summary>
         /// The protected header parameters, which the authentication tag
@@ -102,12 +106,20 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// <summary>
         /// The authenticated payload, or null when it is detached.
         /// </summary>
-        public Byte[]?                       Payload                 { get; }
+        public Byte[]?                       Payload
+
+            => COSEOwnership.CopyBytes(payload);
+
+        private readonly Byte[]? payload;
 
         /// <summary>
         /// The authentication tag - not the CBOR tag.
         /// </summary>
-        public Byte[]                        Tag                     { get; }
+        public Byte[]                        Tag
+
+            => COSEOwnership.CopyBytes(tag);
+
+        private readonly Byte[] tag;
 
         /// <summary>
         /// How the content key reaches each party.
@@ -124,7 +136,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// </summary>
         public Boolean                       IsDetached
 
-            => Payload is null;
+            => payload is null;
 
         /// <summary>
         /// The MAC algorithm, protected header bucket first.
@@ -155,7 +167,9 @@ namespace org.GraphDefined.Vanaheimr.Illias
                        Boolean                     IsTagged   = true)
         {
 
-            if (!COSEHeaders.TryParseProtected(ProtectedHeaderBytes, out var protectedHeader, out var errorResponse, out var cause))
+            this.protectedHeaderBytes = COSEOwnership.CopyBytes(ProtectedHeaderBytes);
+
+            if (!COSEHeaders.TryParseProtected(this.protectedHeaderBytes, out var protectedHeader, out var errorResponse, out var cause))
                 throw COSECodec.Failure($"The protected header bucket is invalid: {errorResponse}", cause);
 
             var recipients = Recipients.ToArray();
@@ -163,12 +177,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
             if (recipients.Length == 0)
                 throw new COSEException("A COSE_Mac message must carry at least one recipient!");
 
-            this.ProtectedHeaderBytes  = ProtectedHeaderBytes;
             this.ProtectedHeader       = protectedHeader;
             this.UnprotectedHeader     = UnprotectedHeader ?? COSEHeaders.Empty;
-            this.Payload               = Payload;
-            this.Tag                   = Tag;
-            this.Recipients            = recipients;
+            this.payload               = COSEOwnership.CopyBytes(Payload);
+            this.tag                   = COSEOwnership.CopyBytes(Tag);
+            this.Recipients            = Array.AsReadOnly(recipients);
             this.IsTagged              = IsTagged;
 
         }

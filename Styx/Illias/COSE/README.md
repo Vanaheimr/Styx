@@ -657,6 +657,22 @@ structure it claims to be. Only `CBORValue.Parse` and `ToByteArray` called
 directly still throw the codec's own exceptions. Vanaheimr COSE 0.17.0 does
 the same with its `CoseError` and the `CborError` as its `cause`.
 
+### Who owns the bytes
+
+Messages, recipients, signatures, header buckets, keys and certificate
+hashes copy every byte array they are given, including the byte strings
+nested in CBOR header values and key parameters. Every byte array they
+return, and every CBOR tree from `ToCBOR`, is a fresh copy too. Changing
+the input after construction, or changing a returned `Payload`, `Signature`,
+`Tag`, `Ciphertext`, `ProtectedHeaderBytes` or `D`, leaves the object and
+what it verifies unchanged. The same holds for a message parsed from a
+`CBORValue` the caller later changes. `Signatures`, `Recipients`,
+`Parameters`, `AdditionalParameters` and the other lists are read-only, and
+a cast to an array does not get past that. To change a message, build a new
+one, or change a copy of `ToByteArray()` and parse it again. Each read of a
+byte property allocates a copy, so read it once into a local when you need it
+several times. Vanaheimr COSE 0.17.0 freezes its objects in the same way.
+
 ## Five things that are easy to get wrong
 
 1. **The signature never covers the message.** It covers the `Sig_structure`

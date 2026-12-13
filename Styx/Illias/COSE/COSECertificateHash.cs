@@ -51,7 +51,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// <summary>
         /// The hash of the DER encoding of the certificate.
         /// </summary>
-        public Byte[]         Value        { get; }
+        public Byte[]         Value
+
+            => COSEOwnership.CopyBytes(value);
+
+        private readonly Byte[] value;
 
         #endregion
 
@@ -67,7 +71,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
         {
 
             this.Algorithm  = Algorithm;
-            this.Value      = Value;
+            this.value      = COSEOwnership.CopyBytes(Value);
 
         }
 

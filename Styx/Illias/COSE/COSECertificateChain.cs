@@ -69,7 +69,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// </summary>
         public IReadOnlyList<X509Certificate>  Certificates
 
-            => certificates;
+            => Array.AsReadOnly(certificates);
 
         /// <summary>
         /// The end-entity certificate, i.e. the one holding the key that

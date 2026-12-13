@@ -95,7 +95,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
         {
 
-            this.OtherPrimes = OtherPrimes.ToArray();
+            this.OtherPrimes = COSEOwnership.ReadOnly(OtherPrimes);
 
             if (this.OtherPrimes.Count == 0)
                 throw new ArgumentException("A multi-prime RSA key has at least one prime besides p and q; a key of two primes is a RsaPrivateCrtKeyParameters!",

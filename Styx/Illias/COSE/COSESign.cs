@@ -79,7 +79,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// exactly as signed and as received: A zero-length byte string when
         /// there are no protected header parameters.
         /// </summary>
-        public Byte[]                          ProtectedHeaderBytes    { get; }
+        public Byte[]                          ProtectedHeaderBytes
+
+            => COSEOwnership.CopyBytes(protectedHeaderBytes);
+
+        private readonly Byte[] protectedHeaderBytes;
 
         /// <summary>
         /// The protected header parameters of the message body,
@@ -98,14 +102,18 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// The signed payload, or null when the payload is detached and thus
         /// transported outside of this message.
         /// </summary>
-        public Byte[]?                         Payload                 { get; }
+        public Byte[]?                         Payload
+
+            => COSEOwnership.CopyBytes(payload);
+
+        private readonly Byte[]? payload;
 
         /// <summary>
         /// The signatures, in the order they appear within the message.
         /// </summary>
         public IReadOnlyList<COSESignature>    Signatures
 
-            => signatures;
+            => Array.AsReadOnly(signatures);
 
         /// <summary>
         /// Whether this message is wrapped within CBOR tag 98.
@@ -117,7 +125,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// </summary>
         public Boolean                         IsDetached
 
-            => Payload is null;
+            => payload is null;
 
         #endregion
 
@@ -138,7 +146,9 @@ namespace org.GraphDefined.Vanaheimr.Illias
                         Boolean                     IsTagged   = true)
         {
 
-            if (!COSEHeaders.TryParseProtected(ProtectedHeaderBytes, out var protectedHeader, out var errorResponse, out var cause))
+            this.protectedHeaderBytes = COSEOwnership.CopyBytes(ProtectedHeaderBytes);
+
+            if (!COSEHeaders.TryParseProtected(this.protectedHeaderBytes, out var protectedHeader, out var errorResponse, out var cause))
                 throw COSECodec.Failure($"The protected header bucket of the message body is invalid: {errorResponse}", cause);
 
             this.signatures            = Signatures.ToArray();
@@ -146,10 +156,9 @@ namespace org.GraphDefined.Vanaheimr.Illias
             if (this.signatures.Length == 0)
                 throw new COSEException("A COSE_Sign message must carry at least one signature!");
 
-            this.ProtectedHeaderBytes  = ProtectedHeaderBytes;
             this.ProtectedHeader       = protectedHeader;
             this.UnprotectedHeader     = UnprotectedHeader ?? COSEHeaders.Empty;
-            this.Payload               = Payload;
+            this.payload               = COSEOwnership.CopyBytes(Payload);
             this.IsTagged              = IsTagged;
 
         }
@@ -243,7 +252,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
                                       [NotNullWhen(false)] out String? ErrorResponse)
         {
 
-            if (this.Payload is not null)
+            if (this.payload is not null)
             {
 
                 if (DetachedPayload is not null)
@@ -253,7 +262,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
                     return false;
                 }
 
-                Payload        = this.Payload;
+                Payload        = this.payload;
                 ErrorResponse  = null;
                 return true;
 

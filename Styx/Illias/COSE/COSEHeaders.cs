@@ -52,7 +52,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// </summary>
         public IReadOnlyList<KeyValuePair<CBORValue, CBORValue>>  Parameters
 
-            => parameters;
+            => COSEOwnership.ReadOnly(parameters.Select(COSEOwnership.CopyEntry));
 
         /// <summary>
         /// The number of header parameters.
@@ -167,7 +167,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
         public COSEHeaders(IEnumerable<KeyValuePair<CBORValue, CBORValue>> Parameters)
         {
 
-            this.parameters = Parameters.ToArray();
+            this.parameters = Parameters.Select(COSEOwnership.CopyEntry).ToArray();
 
             var labels = new HashSet<CBORValue>();
 
@@ -483,7 +483,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
             {
                 if (parameter.Key == Label)
                 {
-                    Value = parameter.Value;
+                    Value = COSEOwnership.CopyValue(parameter.Value);
                     return true;
                 }
             }
@@ -559,7 +559,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// </summary>
         public CBORValue ToCBOR()
 
-            => CBORValue.FromMap(parameters);
+            => CBORValue.FromMap(parameters.Select(COSEOwnership.CopyEntry));
 
         #endregion
 
@@ -577,7 +577,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
             => IsEmpty
                    ? []
-                   : COSECodec.Encode(ToCBOR());
+                   : COSECodec.Encode(CBORValue.FromMap(parameters));
 
         #endregion
 
@@ -589,11 +589,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// </summary>
         public IEnumerator<KeyValuePair<CBORValue, CBORValue>> GetEnumerator()
 
-            => ((IEnumerable<KeyValuePair<CBORValue, CBORValue>>) parameters).GetEnumerator();
+            => parameters.Select(COSEOwnership.CopyEntry).GetEnumerator();
 
         IEnumerator IEnumerable.GetEnumerator()
 
-            => parameters.GetEnumerator();
+            => GetEnumerator();
 
         #endregion
 

@@ -57,7 +57,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// as signed and as received: A zero-length byte string when there
         /// are no protected header parameters.
         /// </summary>
-        public Byte[]          ProtectedHeaderBytes    { get; }
+        public Byte[]          ProtectedHeaderBytes
+
+            => COSEOwnership.CopyBytes(protectedHeaderBytes);
+
+        private readonly Byte[] protectedHeaderBytes;
 
         /// <summary>
         /// The protected header parameters of this signature,
@@ -77,7 +81,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// the width of the group order of the elliptic curve and
         /// concatenated [RFC 9053, Section 2.1].
         /// </summary>
-        public Byte[]          Signature               { get; }
+        public Byte[]          Signature
+
+            => COSEOwnership.CopyBytes(signature);
+
+        private readonly Byte[] signature;
 
         /// <summary>
         /// The signature algorithm, taken from the protected header bucket
@@ -112,13 +120,14 @@ namespace org.GraphDefined.Vanaheimr.Illias
                              Byte[]        Signature)
         {
 
-            if (!COSEHeaders.TryParseProtected(ProtectedHeaderBytes, out var protectedHeader, out var errorResponse, out var cause))
+            this.protectedHeaderBytes = COSEOwnership.CopyBytes(ProtectedHeaderBytes);
+
+            if (!COSEHeaders.TryParseProtected(this.protectedHeaderBytes, out var protectedHeader, out var errorResponse, out var cause))
                 throw COSECodec.Failure($"The protected header bucket of the signature is invalid: {errorResponse}", cause);
 
-            this.ProtectedHeaderBytes  = ProtectedHeaderBytes;
             this.ProtectedHeader       = protectedHeader;
             this.UnprotectedHeader     = UnprotectedHeader ?? COSEHeaders.Empty;
-            this.Signature             = Signature;
+            this.signature             = COSEOwnership.CopyBytes(Signature);
 
         }
 

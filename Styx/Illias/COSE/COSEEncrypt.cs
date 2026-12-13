@@ -75,7 +75,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// The serialized protected header bucket, exactly as authenticated
         /// and as received.
         /// </summary>
-        public Byte[]                        ProtectedHeaderBytes    { get; }
+        public Byte[]                        ProtectedHeaderBytes
+
+            => COSEOwnership.CopyBytes(protectedHeaderBytes);
+
+        private readonly Byte[] protectedHeaderBytes;
 
         /// <summary>
         /// The protected header parameters, which the AEAD tag covers.
@@ -90,7 +94,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// <summary>
         /// The ciphertext with the AEAD tag appended, or null when detached.
         /// </summary>
-        public Byte[]?                       Ciphertext              { get; }
+        public Byte[]?                       Ciphertext
+
+            => COSEOwnership.CopyBytes(ciphertext);
+
+        private readonly Byte[]? ciphertext;
 
         /// <summary>
         /// How the content key reaches each party.
@@ -107,7 +115,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// </summary>
         public Boolean                       IsDetached
 
-            => Ciphertext is null;
+            => ciphertext is null;
 
         /// <summary>
         /// The content encryption algorithm, protected header bucket first.
@@ -144,7 +152,9 @@ namespace org.GraphDefined.Vanaheimr.Illias
                            Boolean                     IsTagged   = true)
         {
 
-            if (!COSEHeaders.TryParseProtected(ProtectedHeaderBytes, out var protectedHeader, out var errorResponse, out var cause))
+            this.protectedHeaderBytes = COSEOwnership.CopyBytes(ProtectedHeaderBytes);
+
+            if (!COSEHeaders.TryParseProtected(this.protectedHeaderBytes, out var protectedHeader, out var errorResponse, out var cause))
                 throw COSECodec.Failure($"The protected header bucket is invalid: {errorResponse}", cause);
 
             var recipients = Recipients.ToArray();
@@ -152,11 +162,10 @@ namespace org.GraphDefined.Vanaheimr.Illias
             if (recipients.Length == 0)
                 throw new COSEException("A COSE_Encrypt message must carry at least one recipient!");
 
-            this.ProtectedHeaderBytes  = ProtectedHeaderBytes;
             this.ProtectedHeader       = protectedHeader;
             this.UnprotectedHeader     = UnprotectedHeader ?? COSEHeaders.Empty;
-            this.Ciphertext            = Ciphertext;
-            this.Recipients            = recipients;
+            this.ciphertext            = COSEOwnership.CopyBytes(Ciphertext);
+            this.Recipients            = Array.AsReadOnly(recipients);
             this.IsTagged              = IsTagged;
 
         }

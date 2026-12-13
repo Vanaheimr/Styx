@@ -185,7 +185,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// An optional key identifier: An opaque byte string that carries
         /// no trust by itself, it merely says which key to try.
         /// </summary>
-        public Byte[]?                                            KeyIdentifier           { get; }
+        public Byte[]?                                            KeyIdentifier
+
+            => COSEOwnership.CopyBytes(ownedKeyIdentifier);
+
+        private readonly Byte[]? ownedKeyIdentifier;
 
         /// <summary>
         /// An optional algorithm this key is restricted to.
@@ -206,13 +210,21 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// The x coordinate of the public point, zero-padded
         /// to the width of a field element.
         /// </summary>
-        public Byte[]?                                            X                       { get; }
+        public Byte[]?                                            X
+
+            => COSEOwnership.CopyBytes(ownedX);
+
+        private readonly Byte[]? ownedX;
 
         /// <summary>
         /// The y coordinate of the public point, zero-padded
         /// to the width of a field element.
         /// </summary>
-        public Byte[]?                                            Y                       { get; }
+        public Byte[]?                                            Y
+
+            => COSEOwnership.CopyBytes(ownedY);
+
+        private readonly Byte[]? ownedY;
 
         /// <summary>
         /// The private key, zero-padded to the width of the group order.
@@ -221,7 +233,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// type RSA it is the private exponent d (label -3), without leading
         /// zeroes like every RSA parameter.
         /// </summary>
-        public Byte[]?                                            D                       { get; }
+        public Byte[]?                                            D
+
+            => COSEOwnership.CopyBytes(ownedD);
+
+        private readonly Byte[]? ownedD;
 
         /// <summary>
         /// The modulus n of an RSA key (label -1) [RFC 8230]. Every RSA
@@ -229,37 +245,65 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// that hold it: no leading zeroes, unlike the coordinates of an
         /// elliptic curve key, and the thumbprint depends on it.
         /// </summary>
-        public Byte[]?                                            N                       { get; }
+        public Byte[]?                                            N
+
+            => COSEOwnership.CopyBytes(ownedN);
+
+        private readonly Byte[]? ownedN;
 
         /// <summary>
         /// The public exponent e of an RSA key (label -2).
         /// </summary>
-        public Byte[]?                                            E                       { get; }
+        public Byte[]?                                            E
+
+            => COSEOwnership.CopyBytes(ownedE);
+
+        private readonly Byte[]? ownedE;
 
         /// <summary>
         /// The first prime factor p of an RSA private key (label -4).
         /// </summary>
-        public Byte[]?                                            P                       { get; }
+        public Byte[]?                                            P
+
+            => COSEOwnership.CopyBytes(ownedP);
+
+        private readonly Byte[]? ownedP;
 
         /// <summary>
         /// The second prime factor q of an RSA private key (label -5).
         /// </summary>
-        public Byte[]?                                            Q                       { get; }
+        public Byte[]?                                            Q
+
+            => COSEOwnership.CopyBytes(ownedQ);
+
+        private readonly Byte[]? ownedQ;
 
         /// <summary>
         /// The first CRT exponent dP of an RSA private key (label -6).
         /// </summary>
-        public Byte[]?                                            DP                      { get; }
+        public Byte[]?                                            DP
+
+            => COSEOwnership.CopyBytes(ownedDP);
+
+        private readonly Byte[]? ownedDP;
 
         /// <summary>
         /// The second CRT exponent dQ of an RSA private key (label -7).
         /// </summary>
-        public Byte[]?                                            DQ                      { get; }
+        public Byte[]?                                            DQ
+
+            => COSEOwnership.CopyBytes(ownedDQ);
+
+        private readonly Byte[]? ownedDQ;
 
         /// <summary>
         /// The CRT coefficient qInv of an RSA private key (label -8).
         /// </summary>
-        public Byte[]?                                            QInv                    { get; }
+        public Byte[]?                                            QInv
+
+            => COSEOwnership.CopyBytes(ownedQInv);
+
+        private readonly Byte[]? ownedQInv;
 
         /// <summary>
         /// The public key of an algorithm key pair (label -1) [RFC 9964].
@@ -269,14 +313,22 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// applies is decided by the key type alone, which is why parsing
         /// establishes that first.
         /// </summary>
-        public Byte[]?                                            Pub                     { get; }
+        public Byte[]?                                            Pub
+
+            => COSEOwnership.CopyBytes(ownedPub);
+
+        private readonly Byte[]? ownedPub;
 
         /// <summary>
         /// The private key of an algorithm key pair (label -2) [RFC 9964],
         /// which is the 32-byte SEED and not the expanded secret key: the
         /// expanded ML-DSA-87 key is 4896 bytes and derivable from it.
         /// </summary>
-        public Byte[]?                                            Priv                    { get; }
+        public Byte[]?                                            Priv
+
+            => COSEOwnership.CopyBytes(ownedPriv);
+
+        private readonly Byte[]? ownedPriv;
 
         /// <summary>
         /// The value of a symmetric key (label -1) [RFC 9053, Section 7.3].
@@ -287,13 +339,21 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// alone reads a shared secret as a curve identifier and reports
         /// nothing wrong, which is why the key type is established first.
         /// </summary>
-        public Byte[]?                                            K                       { get; }
+        public Byte[]?                                            K
+
+            => COSEOwnership.CopyBytes(ownedK);
+
+        private readonly Byte[]? ownedK;
 
         /// <summary>
         /// All key parameters that are not part of the fixed shape above,
         /// preserved so that unknown parameters survive a roundtrip.
         /// </summary>
-        public IReadOnlyList<KeyValuePair<CBORValue, CBORValue>>  AdditionalParameters    { get; }
+        public IReadOnlyList<KeyValuePair<CBORValue, CBORValue>>  AdditionalParameters
+
+            => COSEOwnership.ReadOnly(additionalParameters.Select(COSEOwnership.CopyEntry));
+
+        private readonly KeyValuePair<CBORValue, CBORValue>[] additionalParameters;
 
         /// <summary>
         /// Whether this key holds private key material.
@@ -355,23 +415,25 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
             this.KeyType               = KeyType;
             this.Curve                 = Curve;
-            this.X                     = X;
-            this.Y                     = Y;
-            this.D                     = D;
-            this.Pub                   = Pub;
-            this.Priv                  = Priv;
-            this.K                     = K;
-            this.N                     = N;
-            this.E                     = E;
-            this.P                     = P;
-            this.Q                     = Q;
-            this.DP                    = DP;
-            this.DQ                    = DQ;
-            this.QInv                  = QInv;
-            this.KeyIdentifier         = KeyIdentifier;
+            this.ownedX                     = COSEOwnership.CopyBytes(X);
+            this.ownedY                     = COSEOwnership.CopyBytes(Y);
+            this.ownedD                     = COSEOwnership.CopyBytes(D);
+            this.ownedPub                   = COSEOwnership.CopyBytes(Pub);
+            this.ownedPriv                  = COSEOwnership.CopyBytes(Priv);
+            this.ownedK                     = COSEOwnership.CopyBytes(K);
+            this.ownedN                     = COSEOwnership.CopyBytes(N);
+            this.ownedE                     = COSEOwnership.CopyBytes(E);
+            this.ownedP                     = COSEOwnership.CopyBytes(P);
+            this.ownedQ                     = COSEOwnership.CopyBytes(Q);
+            this.ownedDP                    = COSEOwnership.CopyBytes(DP);
+            this.ownedDQ                    = COSEOwnership.CopyBytes(DQ);
+            this.ownedQInv                  = COSEOwnership.CopyBytes(QInv);
+            this.ownedKeyIdentifier         = COSEOwnership.CopyBytes(KeyIdentifier);
             this.Algorithm             = Algorithm;
-            this.KeyOperations         = KeyOperations?.       ToArray();
-            this.AdditionalParameters  = AdditionalParameters?.ToArray() ?? [];
+            this.KeyOperations         = KeyOperations is not null
+                                             ? COSEOwnership.ReadOnly(KeyOperations.Select(COSEOwnership.CopyValue))
+                                             : null;
+            this.additionalParameters  = AdditionalParameters?.Select(COSEOwnership.CopyEntry).ToArray() ?? [];
 
             if (this.KeyOperations is not null)
             {

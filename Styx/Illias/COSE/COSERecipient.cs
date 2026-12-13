@@ -91,7 +91,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// The serialized protected header bucket - empty for both implemented
         /// routes.
         /// </summary>
-        public Byte[]                        ProtectedHeaderBytes    { get; }
+        public Byte[]                        ProtectedHeaderBytes
+
+            => COSEOwnership.CopyBytes(protectedHeaderBytes);
+
+        private readonly Byte[] protectedHeaderBytes;
 
         /// <summary>
         /// The protected header parameters.
@@ -107,7 +111,11 @@ namespace org.GraphDefined.Vanaheimr.Illias
         /// <summary>
         /// The wrapped content key, or a zero-length string for "direct".
         /// </summary>
-        public Byte[]                        Ciphertext              { get; }
+        public Byte[]                        Ciphertext
+
+            => COSEOwnership.CopyBytes(ciphertext);
+
+        private readonly Byte[] ciphertext;
 
         /// <summary>
         /// Recipient structures nested below this one.
@@ -172,14 +180,15 @@ namespace org.GraphDefined.Vanaheimr.Illias
                              IEnumerable<COSERecipient>?  Recipients   = null)
         {
 
-            if (!COSEHeaders.TryParseProtected(ProtectedHeaderBytes, out var protectedHeader, out var errorResponse, out var cause))
+            this.protectedHeaderBytes = COSEOwnership.CopyBytes(ProtectedHeaderBytes);
+
+            if (!COSEHeaders.TryParseProtected(this.protectedHeaderBytes, out var protectedHeader, out var errorResponse, out var cause))
                 throw COSECodec.Failure($"The protected header bucket is invalid: {errorResponse}", cause);
 
-            this.ProtectedHeaderBytes  = ProtectedHeaderBytes;
             this.ProtectedHeader       = protectedHeader;
             this.UnprotectedHeader     = UnprotectedHeader ?? COSEHeaders.Empty;
-            this.Ciphertext            = Ciphertext;
-            this.Recipients            = Recipients?.ToArray() ?? [];
+            this.ciphertext            = COSEOwnership.CopyBytes(Ciphertext);
+            this.Recipients            = COSEOwnership.ReadOnly(Recipients ?? []);
 
         }
 
