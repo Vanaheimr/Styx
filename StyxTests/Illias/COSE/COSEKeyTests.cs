@@ -20,6 +20,8 @@
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Math;
 using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Crypto.Generators;
+using Org.BouncyCastle.Security;
 
 using org.GraphDefined.Vanaheimr.Illias;
 
@@ -286,6 +288,55 @@ namespace org.GraphDefined.Vanaheimr.Illias.Tests
 
         #endregion
 
+        #region A_key_given_for_the_wrong_algorithm_is_named_in_the_words_of_COSE()
+
+        /// <summary>
+        /// A key given to an algorithm it does not fit is named by its half, COSE key type and curve or parameter set,
+        /// never by the class of the library it was made with (a key statement signed by an Ed25519 key that names RS256,
+        /// conformance vector chain-algorithm-RS256-of-an-Ed25519-key).
+        /// </summary>
+        [Test]
+        public void A_key_given_for_the_wrong_algorithm_is_named_in_the_words_of_COSE()
+        {
+
+            var random      = new SecureRandom();
+            var ed25519     = new Ed25519PrivateKeyParameters(random);
+
+            var ecGenerator = new ECKeyPairGenerator();
+            ecGenerator.Init(new ECKeyGenerationParameters(COSECurve.P256.DomainParameters!, random));
+            var p256        = ecGenerator.GenerateKeyPair();
+
+            var mlDsaGenerator = new MLDsaKeyPairGenerator();
+            mlDsaGenerator.Init(new MLDsaKeyGenerationParameters(random, MLDsaParameters.ml_dsa_65));
+            var mlDsa65     = mlDsaGenerator.GenerateKeyPair();
+
+            var elGamal     = new ElGamalPublicKeyParameters(BigInteger.Two, new ElGamalParameters(BigInteger.ValueOf(23), BigInteger.Two));
+
+            Assert.That(COSEAlgorithm.RS256.Verify(new Byte[1], new Byte[256], ed25519.GeneratePublicKey(), out var rsaOfEd25519),  Is.False);
+            Assert.That(COSEAlgorithm.ES256.Verify(new Byte[1], new Byte[64],  ed25519.GeneratePublicKey(), out var ecOfEd25519),   Is.False);
+            Assert.That(COSEAlgorithm.EdDSA.Verify(new Byte[1], new Byte[64],  p256.Public,                  out var edOfP256),      Is.False);
+
+            using (Assert.EnterMultipleScope())
+            {
+
+                Assert.That(rsaOfEd25519,  Is.EqualTo("The COSE algorithm 'RS256' needs an RSA key, but was given a public OKP key of Ed25519!"));
+                Assert.That(ecOfEd25519,   Is.EqualTo("The COSE algorithm 'ES256' needs an elliptic curve public key, but was given a public OKP key of Ed25519!"));
+                Assert.That(edOfP256,      Is.EqualTo("The COSE algorithm 'EdDSA' needs an Ed25519 or Ed448 key, but was given a public EC2 key of P-256!"));
+
+                Assert.That(() => COSEAlgorithm.ES256.Sign(new Byte[1], p256.Public),
+                            Throws.TypeOf<COSEException>().With.Message.EqualTo("The COSE algorithm 'ES256' needs an elliptic curve private key, but was given a public EC2 key of P-256!"));
+
+                Assert.That(COSEKey.Describe(ed25519),          Is.EqualTo("a private OKP key of Ed25519"));
+                Assert.That(COSEKey.Describe(p256.Private),     Is.EqualTo("a private EC2 key of P-256"));
+                Assert.That(COSEKey.Describe(mlDsa65.Public),   Is.EqualTo("a public AKP key of ML-DSA-65"));
+                Assert.That(COSEKey.Describe(elGamal),          Is.EqualTo("a public key of no COSE key type"));
+
+            }
+
+        }
+
+        #endregion
+
         #region Every_key_type_is_read_in_its_own_light()
 
         [Test]
@@ -305,7 +356,7 @@ namespace org.GraphDefined.Vanaheimr.Illias.Tests
             Assert.That(agreementKey,  Is.InstanceOf<Org.BouncyCastle.Crypto.Parameters.X25519PublicKeyParameters>());
 
             Assert.That(COSEAlgorithm.EdDSA.Verify(new Byte[1], new Byte[64], agreementKey!, out var notASigningKey),  Is.False);
-            Assert.That(notASigningKey,  Does.Contain("needs an Ed25519 or Ed448 key"));
+            Assert.That(notASigningKey,  Is.EqualTo("The COSE algorithm 'EdDSA' needs an Ed25519 or Ed448 key, but was given a public OKP key of X25519!"));
 
             // An EdDSA key of the wrong width is refused before it reaches the
             // curve arithmetic: Ed448 is 57 bytes, not 56.

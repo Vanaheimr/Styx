@@ -1295,7 +1295,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
         {
 
             if (PrivateKey is not ECPrivateKeyParameters ecPrivateKey)
-                throw new COSEException($"The COSE algorithm '{Name}' needs an elliptic curve private key, but was given a {PrivateKey.GetType().Name}!");
+                throw new COSEException($"The COSE algorithm '{Name}' needs an elliptic curve private key, but was given {COSEKey.Describe(PrivateKey)}!");
 
             EnsureUsableWith(ecPrivateKey.Parameters);
 
@@ -1363,7 +1363,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
             var isEd448 = Key is Ed448PrivateKeyParameters or Ed448PublicKeyParameters;
 
             if (!isEd448 && Key is not (Ed25519PrivateKeyParameters or Ed25519PublicKeyParameters))
-                throw new COSEException($"The COSE algorithm '{Name}' needs an Ed25519 or Ed448 key, but was given a {Key.GetType().Name}!");
+                throw new COSEException($"The COSE algorithm '{Name}' needs an Ed25519 or Ed448 key, but was given {COSEKey.Describe(Key)}!");
 
             if (FixedCurve.HasValue &&
                 FixedCurve.Value != (isEd448 ? COSECurve.Ed448 : COSECurve.Ed25519))
@@ -1430,7 +1430,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
         {
 
             if (Key is not RsaKeyParameters rsaKey)
-                throw new COSEException($"The COSE algorithm '{Name}' needs an RSA key, but was given a {Key.GetType().Name}!");
+                throw new COSEException($"The COSE algorithm '{Name}' needs an RSA key, but was given {COSEKey.Describe(Key)}!");
 
             if (rsaKey.IsPrivate != ForSigning)
                 throw new COSEException(ForSigning
@@ -1563,7 +1563,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
             if (PublicKey is not ECPublicKeyParameters ecPublicKey)
             {
-                ErrorResponse = $"The COSE algorithm '{Name}' needs an elliptic curve public key, but was given a {PublicKey.GetType().Name}!";
+                ErrorResponse = $"The COSE algorithm '{Name}' needs an elliptic curve public key, but was given {COSEKey.Describe(PublicKey)}!";
                 return false;
             }
 

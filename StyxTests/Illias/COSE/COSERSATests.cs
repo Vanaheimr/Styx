@@ -263,7 +263,7 @@ namespace org.GraphDefined.Vanaheimr.Illias.Tests
             Assert.That(error,  Does.Contain("public RSA key"));
 
             Assert.That(() => COSEAlgorithm.PS256.Sign(content, new Ed25519PrivateKeyParameters(new SecureRandom())),
-                        Throws.TypeOf<COSEException>().With.Message.Contains("needs an RSA key"));
+                        Throws.TypeOf<COSEException>().With.Message.EqualTo("The COSE algorithm 'PS256' needs an RSA key, but was given a private OKP key of Ed25519!"));
 
             Assert.That(COSEAlgorithm.PS256.Verify(content, signature[1..], publicKey, out error),  Is.False);
             Assert.That(error,  Does.Contain("must be 256 bytes long"));

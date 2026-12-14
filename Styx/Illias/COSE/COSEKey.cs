@@ -783,6 +783,58 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
         #endregion
 
+        #region (static) Describe(Key)
+
+        /// <summary>
+        /// The given key in the words of COSE, with its article, for a message saying
+        /// which key was given: its half, key type and curve or parameter set, e.g.
+        /// "a public OKP key of Ed25519", "a private EC2 key of P-256", "a public RSA
+        /// key" or "a public AKP key of ML-DSA-65" - never a class of the library it
+        /// was made with.
+        /// </summary>
+        /// <param name="Key">A key, public or private.</param>
+        public static String Describe(AsymmetricKeyParameter Key)
+        {
+
+            var half = Key.IsPrivate ? "private" : "public";
+
+            var what = Key switch {
+
+                           ECPrivateKeyParameters             ec          => COSECurve.TryGetFor(ec.Parameters, out var curve)
+                                                                                 ? $"EC2 key of {curve.Name}"
+                                                                                 : "EC2 key of a curve COSE does not name",
+                           ECPublicKeyParameters              ec          => COSECurve.TryGetFor(ec.Parameters, out var curve)
+                                                                                 ? $"EC2 key of {curve.Name}"
+                                                                                 : "EC2 key of a curve COSE does not name",
+
+                           Ed25519PrivateKeyParameters or
+                           Ed25519PublicKeyParameters                     => $"OKP key of {COSECurve.Ed25519.Name}",
+                           Ed448PrivateKeyParameters or
+                           Ed448PublicKeyParameters                       => $"OKP key of {COSECurve.Ed448.Name}",
+                           X25519PrivateKeyParameters or
+                           X25519PublicKeyParameters                      => $"OKP key of {COSECurve.X25519.Name}",
+                           X448PrivateKeyParameters or
+                           X448PublicKeyParameters                        => $"OKP key of {COSECurve.X448.Name}",
+
+                           RsaKeyParameters                               => "RSA key",
+
+                           CompositeMLDsaPrivateKeyParameters composite   => $"AKP key of {composite.Parameters.Name}",
+                           CompositeMLDsaPublicKeyParameters  composite   => $"AKP key of {composite.Parameters.Name}",
+                           MLDsaPrivateKeyParameters          mlDsa       => $"AKP key of {mlDsa.Parameters.Name}",
+                           MLDsaPublicKeyParameters           mlDsa       => $"AKP key of {mlDsa.Parameters.Name}",
+
+                           _                                              => null
+
+                       };
+
+            return what is not null
+                       ? $"a {half} {what}"
+                       : $"a {half} key of no COSE key type";
+
+        }
+
+        #endregion
+
         #region (static) Parse   (CBOR)
 
         /// <summary>
