@@ -6,11 +6,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors Condition="'$(Configuration)' == 'Release'">true</TreatWarningsAsErrors>
-
-    <!-- For CBORJSONTextEncoder alone: the two members a JavaScriptEncoder
-         has to override are abstract AND unsafe, so a subclass cannot be
-         written without this. Nothing else in Styx uses pointers. -->
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -22,6 +17,10 @@
   <ItemGroup>
     <PackageReference Include="BouncyCastle.Cryptography" />
     <PackageReference Include="Newtonsoft.Json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\libs\MetrologicalCBOR.NET\MetrologicalCBOR\MetrologicalCBOR.csproj" />
   </ItemGroup>
 
   <ItemGroup>

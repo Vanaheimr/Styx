@@ -24,6 +24,8 @@ using org.GraphDefined.Vanaheimr.Illias;
 
 #endregion
 
+using org.GraphDefined.Vanaheimr.MetrologicalCBOR;
+
 namespace org.GraphDefined.Vanaheimr.Illias.Tests
 {
 

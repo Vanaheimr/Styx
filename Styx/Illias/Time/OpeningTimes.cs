@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (c) 2010-2026 GraphDefined GmbH <achim.friedland@graphdefined.com>
  * This file is part of Styx <https://www.github.com/Vanaheimr/Styx>
  *
@@ -27,6 +27,8 @@ using Newtonsoft.Json.Linq;
 using org.GraphDefined.Vanaheimr.Styx;
 
 #endregion
+
+using org.GraphDefined.Vanaheimr.MetrologicalCBOR;
 
 namespace org.GraphDefined.Vanaheimr.Illias
 {

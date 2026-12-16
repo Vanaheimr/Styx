@@ -50,36 +50,20 @@ jobs:
     runs-on: ${{ matrix.os }}
     container: ${{ matrix.container }}
     steps:
-      - uses: actions/checkout@v7
-
-      # The bare debian:13 container needs the .NET prerequisites before
-      # setup-dotnet installs the SDK: curl for the dotnet-install script,
-      # ICU and tzdata for globalization, OpenSSL for crypto, ca-certificates
-      # for NuGet over HTTPS. Package names verified on Debian 13 (trixie).
       - name: Install .NET prerequisites (Debian container)
         if: runner.os == 'Linux'
-        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl libicu76 libssl3t64 libstdc++6 tzdata
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git libicu76 libssl3t64 libstdc++6 tzdata
+
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
 
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '11.0.x'
 
-      # The specification's machine-readable conformance annex, executed by
-      # SpecificationVectorTests. It lives with the specification rather than
-      # here, so that a specification change and its vectors travel in one
-      # commit; without it the suite reports itself ignored, and an ignored
-      # conformance suite on CI would be a hole nobody comes back to fill.
-      - name: Fetch the specification test vectors
-        shell: bash
-        run: |
-          mkdir -p spec/test-vectors
-          for f in values values-invalid documents json-to-cbor; do
-            curl -fsSL -o "spec/test-vectors/$f.json" \
-              "https://raw.githubusercontent.com/OpenChargingTechnology/Whitepapers/master/MetrologicalCBOR/test-vectors/$f.json"
-          done
-
       - name: Build
-        run: dotnet build StyxTests/StyxTests.csproj --configuration Release
+        run: dotnet build Styx.slnx --configuration Release
 
       - name: Test
         run: dotnet test StyxTests/StyxTests.csproj --configuration Release --no-build --collect:"XPlat Code Coverage" --logger "console;verbosity=normal" --logger "trx;LogFileName=${{ matrix.leg }}.trx" --results-directory artifacts

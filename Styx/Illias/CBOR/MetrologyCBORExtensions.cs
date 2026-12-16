@@ -17,7 +17,7 @@
 
 #region Usings
 
-using System.Diagnostics.CodeAnalysis;
+using org.GraphDefined.Vanaheimr.MetrologicalCBOR;
 
 #endregion
 
@@ -25,55 +25,32 @@ namespace org.GraphDefined.Vanaheimr.Illias
 {
 
     /// <summary>
-    /// CBOR writer/reader conveniences for metrological values (tag 44252)
-    /// and bridges between metrological values and the strongly-typed
-    /// metrology structs like Watt, Ampere and WattHour.
+    /// Bridges between metrological values (tag 44252) from MetrologicalCBOR.NET
+    /// and Styx's strongly-typed metrology structs like Watt, Ampere, WattHour and StdDev.
     /// Note: The prefixable base unit of mass is the Gram, therefore
     /// a Kilogram bridges to (Gram, SIPrefix.Kilo).
     /// </summary>
     public static class MetrologyCBORExtensions
     {
 
-        #region WriteMetrologicalValue  (this CBORWriter, MetrologicalValue, SymbolicUnit = false)
+        #region AsMetrologicalValue(this StdDev<Decimal>, Unit, Prefix = null)
 
         /// <summary>
-        /// Write the given metrological value (tag 44252).
+        /// Create a new metrological value from the given mean value and
+        /// its standard deviation, taken as the standard measurement
+        /// uncertainty u (k=1).
         /// </summary>
-        /// <param name="CBORWriter">A CBOR writer.</param>
-        /// <param name="MetrologicalValue">A metrological value.</param>
-        /// <param name="SymbolicUnit">Whether to write the unit as its symbol text instead of its numeric identification.</param>
-        public static void WriteMetrologicalValue(this CBORWriter    CBORWriter,
-                                                  MetrologicalValue  MetrologicalValue,
-                                                  Boolean            SymbolicUnit = false)
-        {
-            MetrologicalValue.WriteTo(CBORWriter, SymbolicUnit);
-        }
+        /// <param name="StdDev">A mean value with its standard deviation.</param>
+        /// <param name="Unit">The unit of measure.</param>
+        /// <param name="Prefix">The optional SI prefix (default: none).</param>
+        public static MetrologicalValue AsMetrologicalValue(this StdDev<Decimal>  StdDev,
+                                                            UnitOfMeasure         Unit,
+                                                            SIPrefix?             Prefix = null)
 
-        #endregion
-
-        #region TryReadMetrologicalValue(this CBORReader, out MetrologicalValue, out ErrorResponse)
-
-        /// <summary>
-        /// Try to read a metrological value (tag 44252).
-        /// Note: Malformed CBOR data throws a CBORException;
-        /// false is only returned for semantic errors like
-        /// unknown units or non-canonical SI prefixes.
-        /// </summary>
-        /// <param name="CBORReader">A CBOR reader.</param>
-        /// <param name="MetrologicalValue">The parsed metrological value.</param>
-        /// <param name="ErrorResponse">An optional error response.</param>
-        public static Boolean TryReadMetrologicalValue(this ref CBORReader               CBORReader,
-                                                       out MetrologicalValue             MetrologicalValue,
-                                                       [NotNullWhen(false)] out String?  ErrorResponse)
-        {
-
-            var cbor = CBORValue.ReadFrom(ref CBORReader);
-
-            return MetrologicalValue.TryParse(cbor,
-                                              out MetrologicalValue,
-                                              out ErrorResponse);
-
-        }
+            => new (StdDev.Mean,
+                    Unit,
+                    Prefix,
+                    StdDev.StandardDeviation);
 
         #endregion
 
