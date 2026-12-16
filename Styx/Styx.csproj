@@ -19,8 +19,12 @@
     <PackageReference Include="Newtonsoft.Json" />
   </ItemGroup>
 
+  <PropertyGroup>
+    <MetrologicalCBORProject Condition="'$(MetrologicalCBORProject)' == ''">..\libs\MetrologicalCBOR.NET\MetrologicalCBOR\MetrologicalCBOR.csproj</MetrologicalCBORProject>
+  </PropertyGroup>
+
   <ItemGroup>
-    <ProjectReference Include="..\libs\MetrologicalCBOR.NET\MetrologicalCBOR\MetrologicalCBOR.csproj" />
+    <ProjectReference Include="$(MetrologicalCBORProject)" />
   </ItemGroup>
 
   <ItemGroup>
