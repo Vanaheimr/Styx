@@ -21,6 +21,8 @@ using System.Globalization;
 
 using Newtonsoft.Json.Linq;
 
+using org.GraphDefined.Vanaheimr.MetrologicalCBOR;
+
 #endregion
 
 namespace org.GraphDefined.Vanaheimr.Illias.Tests

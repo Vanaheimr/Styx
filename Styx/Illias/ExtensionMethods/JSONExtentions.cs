@@ -22,6 +22,7 @@ using System.Diagnostics.CodeAnalysis;
 
 using Newtonsoft.Json.Linq;
 
+using org.GraphDefined.Vanaheimr.MetrologicalCBOR;
 using org.GraphDefined.Vanaheimr.Styx.Arrows;
 using System.Xml.Linq;
 

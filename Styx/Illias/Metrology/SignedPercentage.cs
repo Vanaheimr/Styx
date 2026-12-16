@@ -21,6 +21,8 @@ using System.Numerics;
 using System.Globalization;
 using System.Diagnostics.CodeAnalysis;
 
+using org.GraphDefined.Vanaheimr.MetrologicalCBOR;
+
 #endregion
 
 namespace org.GraphDefined.Vanaheimr.Illias
