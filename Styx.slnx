@@ -1,5 +1,5 @@
 <Solution>
-  <Project Path="libs/MetrologicalCBOR.NET/MetrologicalCBOR/MetrologicalCBOR.csproj" />
+  <Project Path="../MetrologicalCBOR.NET/MetrologicalCBOR/MetrologicalCBOR.csproj" />
   <Project Path="Styx/Styx.csproj" />
   <Project Path="StyxTests/StyxTests.csproj" />
   <Project Path="StyxBenchmarks/StyxBenchmarks.csproj" />

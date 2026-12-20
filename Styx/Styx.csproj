@@ -19,8 +19,11 @@
     <PackageReference Include="Newtonsoft.Json" />
   </ItemGroup>
 
+  <!-- MetrologicalCBOR.NET is a sibling of this repository, as Styx is one of
+       Hermod's and Mimir's: the repository that uses them all brings each of
+       them once, side by side. -->
   <PropertyGroup>
-    <MetrologicalCBORProject Condition="'$(MetrologicalCBORProject)' == ''">..\libs\MetrologicalCBOR.NET\MetrologicalCBOR\MetrologicalCBOR.csproj</MetrologicalCBORProject>
+    <MetrologicalCBORProject Condition="'$(MetrologicalCBORProject)' == ''">..\..\MetrologicalCBOR.NET\MetrologicalCBOR\MetrologicalCBOR.csproj</MetrologicalCBORProject>
   </PropertyGroup>
 
   <ItemGroup>

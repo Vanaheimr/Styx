@@ -50,6 +50,16 @@ await sniper.StartToFireAsync(CancellationToken.None);
 ### Requirements & Building
 
 - **.NET 11 SDK** (`net11.0`)
+- **[MetrologicalCBOR.NET](https://github.com/Vanaheimr/MetrologicalCBOR.NET)
+  beside this repository**: `Styx/Styx.csproj` finds it at
+  `../MetrologicalCBOR.NET`, the way Hermod finds Styx. Another place is given
+  with `-p:MetrologicalCBORProject=<path to MetrologicalCBOR.csproj>`.
+
+```bash
+git clone https://github.com/Vanaheimr/Styx.git
+git clone https://github.com/Vanaheimr/MetrologicalCBOR.NET.git
+cd Styx
+```
 
 ```bash
 # Build & run unit tests (Release enables TreatWarningsAsErrors)

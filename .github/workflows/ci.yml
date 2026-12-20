@@ -49,14 +49,26 @@ jobs:
             leg: debian-13-container
     runs-on: ${{ matrix.os }}
     container: ${{ matrix.container }}
+    # Styx/Styx.csproj references ../../MetrologicalCBOR.NET - a SIBLING of
+    # this repository, not a submodule - so both are checked out side by side,
+    # and every step below runs in Styx/.
+    defaults:
+      run:
+        working-directory: Styx
     steps:
       - name: Install .NET prerequisites (Debian container)
         if: runner.os == 'Linux'
+        working-directory: .
         run: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git libicu76 libssl3t64 libstdc++6 tzdata
 
       - uses: actions/checkout@v7
         with:
-          submodules: recursive
+          path: Styx
+
+      - uses: actions/checkout@v7
+        with:
+          repository: Vanaheimr/MetrologicalCBOR.NET
+          path: MetrologicalCBOR.NET
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -89,5 +101,5 @@ jobs:
         with:
           name: test-results-${{ matrix.leg }}
           path: |
-            artifacts/*.trx
-            artifacts/**/coverage.cobertura.xml
+            Styx/artifacts/*.trx
+            Styx/artifacts/**/coverage.cobertura.xml
