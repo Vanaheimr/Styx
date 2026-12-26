@@ -49,6 +49,6 @@ taking the next free-looking number.
 - [IANA Private Enterprise Numbers](https://www.iana.org/assignments/enterprise-numbers/): 60483 – GraphDefined GmbH
 - [EVQI Transport: Multi-Channel Communication between Charging Stations and CSMS][evqi]
 
-[evqi]:     https://github.com/OpenChargingTechnology/Whitepapers/blob/master/EVQITransport/README.md
-[evqi-6.2]: https://github.com/OpenChargingTechnology/Whitepapers/blob/master/EVQITransport/README.md#62-transfer-to-evqi
-[evqi-6.8]: https://github.com/OpenChargingTechnology/Whitepapers/blob/master/EVQITransport/README.md#68-key-agreement-certificates
+[evqi]:     https://github.com/OpenChargingTechnology/Whitepapers/blob/master/SecureConnections/Multi-Channel%20Communication.md
+[evqi-6.2]: https://github.com/OpenChargingTechnology/Whitepapers/blob/master/SecureConnections/Multi-Channel%20Communication.md#62-transfer-to-evqi
+[evqi-6.8]: https://github.com/OpenChargingTechnology/Whitepapers/blob/master/SecureConnections/Multi-Channel%20Communication.md#68-key-agreement-certificates
