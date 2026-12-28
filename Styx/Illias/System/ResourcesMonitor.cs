@@ -135,7 +135,7 @@ namespace org.GraphDefined.Vanaheimr.Illias
 
 
         /// <summary>
-        /// The latest current RAM usage as reported by the operating system.
+        /// The latest current RAM usage as reported by the operating system (MBytes).
         /// </summary>
         public UInt64                              CurrentRAMUsageByOS               { get; private set; }
 
@@ -466,30 +466,15 @@ namespace org.GraphDefined.Vanaheimr.Illias
         #region (private) GetRAMUsageOnWindows()
 
         /// <summary>
-        /// Get RAM usage of this process on Windows.
+        /// Get RAM usage of this process on Windows (MBytes).
         /// </summary>
+        /// <remarks>
+        /// This started "wmic", which newer versions of Windows no longer have: it was 0 there,
+        /// and bytes where wmic still was, while everything else in here is in MBytes.
+        /// </remarks>
         private UInt64 GetRAMUsageOnWindows()
-{
 
-            var processInfo  = new ProcessStartInfo("cmd.exe", $"/c wmic process where processid='{Process.Id}' get WorkingSetSize") {
-                                   RedirectStandardOutput  = true,
-                                   UseShellExecute         = false,
-                                   CreateNoWindow          = true
-                               };
-
-            using (var process = Process.Start(processInfo))
-            {
-
-                var output = process?.StandardOutput.ReadToEnd()?.Trim()?.Split("\n") ?? [];
-
-                if (output.Length >= 2 && UInt64.TryParse(output[1].Trim(), out var ramUsage))
-                    return ramUsage;
-
-            }
-
-            return 0;
-
-        }
+            => (UInt64) Process.WorkingSet64 / (1024 * 1024);
 
         #endregion
 
@@ -529,44 +514,50 @@ namespace org.GraphDefined.Vanaheimr.Illias
         #region (static) GetMemoryMetricsOnWindows()
 
         /// <summary>
-        /// Get memory metrics on Windows.
+        /// The parameter of GlobalMemoryStatusEx, a MEMORYSTATUSEX. All sizes are in bytes.
         /// </summary>
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MemoryStatusEx
+        {
+            public UInt32  Length;
+            public UInt32  MemoryLoad;
+            public UInt64  TotalPhysical;
+            public UInt64  AvailablePhysical;
+            public UInt64  TotalPageFile;
+            public UInt64  AvailablePageFile;
+            public UInt64  TotalVirtual;
+            public UInt64  AvailableVirtual;
+            public UInt64  AvailableExtendedVirtual;
+        }
+
+        [DllImport("kernel32.dll", ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern Boolean GlobalMemoryStatusEx(ref MemoryStatusEx MemoryStatus);
+
+
+        /// <summary>
+        /// Get memory metrics on Windows (MBytes), or null where they can not be had.
+        /// </summary>
+        /// <remarks>
+        /// Windows is asked itself. This started "wmic", which newer versions of Windows no longer
+        /// have, and threw an exception there.
+        /// </remarks>
         public static MemoryMetrics? GetMemoryMetricsOnWindows()
         {
 
-            var processInfo = new ProcessStartInfo {
-                                  FileName                = "wmic",
-                                  Arguments               = "OS get FreePhysicalMemory,TotalVisibleMemorySize /Value",
-                                  RedirectStandardOutput  = true
-                              };
+            if (!OperatingSystem.IsWindows())
+                return null;
 
-            using (var process = Process.Start(processInfo))
-            {
+            var memoryStatus = new MemoryStatusEx {
+                                   Length = (UInt32) Marshal.SizeOf<MemoryStatusEx>()
+                               };
 
-                var output = process?.StandardOutput.ReadToEnd()?.Trim()?.Split("\n") ?? [];
-
-                if (output.Length == 2)
-                {
-
-                    var freeMemoryParts   = output[0].Split("=", StringSplitOptions.RemoveEmptyEntries);
-                    var totalMemoryParts  = output[1].Split("=", StringSplitOptions.RemoveEmptyEntries);
-
-                    if (freeMemoryParts.Length >= 2 &&
-                        totalMemoryParts.Length >= 2 &&
-                        Double.TryParse(totalMemoryParts[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var totalKB) &&
-                        Double.TryParse(freeMemoryParts[1].Trim(),  NumberStyles.Float, CultureInfo.InvariantCulture, out var freeKB))
-                    {
-                        return new MemoryMetrics(
-                                   Total:  Math.Round(totalKB / 1024, 0),
-                                   Free:   Math.Round(freeKB  / 1024, 0)
-                               );
-                    }
-
-                }
-
-            }
-
-            return null;
+            return GlobalMemoryStatusEx(ref memoryStatus)
+                       ? new MemoryMetrics(
+                             Total:  Math.Round((Double) memoryStatus.TotalPhysical     / (1024 * 1024), 0),
+                             Free:   Math.Round((Double) memoryStatus.AvailablePhysical / (1024 * 1024), 0)
+                         )
+                       : null;
 
         }
 

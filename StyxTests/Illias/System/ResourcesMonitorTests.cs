@@ -101,6 +101,72 @@ namespace org.GraphDefined.Vanaheimr.Styx.Tests.Illias
 
         }
 
+        /// <summary>
+        /// Windows is asked itself how much memory there is, and how much of it is free.
+        /// "wmic", which was asked before, is gone from newer versions of Windows: the
+        /// answer there was an exception.
+        /// </summary>
+        [Test]
+        public void GetMemoryMetricsOnWindows_AsksWindows()
+        {
+
+            var metrics = ResourcesMonitor.GetMemoryMetricsOnWindows();
+
+            if (!OperatingSystem.IsWindows())
+            {
+                Assert.That(metrics,         Is.Null);
+                return;
+            }
+
+            // What the garbage collector may use is all of it, or less where it is limited.
+            var availableToGC = Math.Floor(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1024.0 / 1024.0);
+
+            Assert.That(metrics,             Is.Not.Null);
+            Assert.That(metrics!.Total,      Is.GreaterThan(0).And.GreaterThanOrEqualTo(availableToGC));
+            Assert.That(metrics.Free,        Is.GreaterThan(0).And.LessThan(metrics.Total));
+
+        }
+
+        /// <summary>
+        /// A check on Windows knows the memory of the process, in MBytes as everything else,
+        /// and that of the system, and warns when little of that is left. Without "wmic" the
+        /// one was 0, and the warning never came.
+        /// </summary>
+        [Test]
+        [Platform("Win")]
+        public async Task CheckResourcesAsync_OnWindows_KnowsTheMemoryAndWarns()
+        {
+
+            using var monitor = new ResourcesMonitor(
+                HighPrivateRAMUsageThreshold: UInt64.MaxValue,
+                FreeSystemMemoryThreshold:    101,   // There is always less than that free.
+                PathAndFreeSpaceThresholds:   []
+            );
+
+            MemoryMetrics? reported  = null;
+            MemoryMetrics? warnedOf  = null;
+
+            monitor.OnSystemMemory    += (sender, timestamp, metrics, threshold) => {
+                reported = metrics;
+                return Task.CompletedTask;
+            };
+
+            monitor.OnLowSystemMemory += (sender, timestamp, metrics, threshold) => {
+                warnedOf = metrics;
+                return Task.CompletedTask;
+            };
+
+            await monitor.CheckResourcesAsync();
+
+            Assert.That(monitor.CurrentRAMUsageByOS,      Is.GreaterThan(0UL));
+            Assert.That(monitor.CurrentRAMUsageByOS,      Is.EqualTo(monitor.CurrentSharedRAMUsage),  "both are the working set, in MBytes");
+
+            Assert.That(monitor.FreeSystemMemoryMetrics,  Is.Not.Null);
+            Assert.That(reported,                         Is.SameAs(monitor.FreeSystemMemoryMetrics));
+            Assert.That(warnedOf,                         Is.SameAs(monitor.FreeSystemMemoryMetrics));
+
+        }
+
     }
 
 }
