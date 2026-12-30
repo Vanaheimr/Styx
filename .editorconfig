@@ -27,6 +27,11 @@ dotnet_style_null_propagation = true:suggestion
 # Keep explicit accessibility modifiers
 dotnet_style_require_accessibility_modifiers = always:suggestion
 
+# Namespaces are block-scoped, with the file contents indented inside them.
+# AGENTS.md says so in prose; Hermod showed what prose alone is worth there,
+# where 341 files had drifted to the file-scoped form before anyone looked.
+csharp_style_namespace_declarations = block_scoped:suggestion
+
 # Allow aligned columns and blank lines inside blocks (GraphDefined house style)
 csharp_space_around_binary_operators = ignore
 csharp_space_after_cast = ignore
