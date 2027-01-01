@@ -1,5 +1,5 @@
 ﻿/*
- * Copyright (c) 2010-2026 GraphDefined GmbH <achim.friedland@graphdefined.com>
+ * Copyright (c) 2010-2027 GraphDefined GmbH <achim.friedland@graphdefined.com>
  * This file is part of Pipes.NET <http://www.github.com/ahzf/Pipes.NET>
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
